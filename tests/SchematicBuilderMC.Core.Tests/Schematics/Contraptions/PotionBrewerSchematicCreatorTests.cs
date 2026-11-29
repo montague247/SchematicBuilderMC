@@ -1,0 +1,196 @@
+using SchematicBuilderMC.Builder;
+using SchematicBuilderMC.Enums;
+using SchematicBuilderMC.IO;
+using SchematicBuilderMC.Models;
+using SchematicBuilderMC.Registries;
+using SchematicBuilderMC.Schematics.Contraptions;
+
+namespace SchematicBuilderMC.Core.Tests.Schematics.Contraptions;
+
+public sealed class PotionBrewerSchematicCreatorTests
+{
+    [Fact]
+    public void Build_Default_ProducesNamedPotionBrewerWithExpectedLayoutAndFilter()
+    {
+        var creator = new PotionBrewerSchematicCreator();
+        var schematic = creator.Build();
+
+        Assert.Equal("Potion Brewer", schematic.Metadata.Name);
+        Assert.Equal(6, schematic.Width);
+        Assert.Equal(7, schematic.Height);
+        Assert.Equal(2, schematic.Length);
+        Assert.Equal(creator.Width, schematic.Width);
+        Assert.Equal(creator.Height, schematic.Height);
+        Assert.Equal(creator.Length, schematic.Length);
+
+        // Key functional blocks in canonical West-facing layout
+        Assert.Equal(Minecraft.Blocks.BrewingStand, schematic[0, 3, 0].Identifier);
+        Assert.Equal(Minecraft.Blocks.Barrel, schematic[0, 1, 1].Identifier);
+        Assert.Equal("west", schematic[0, 1, 1].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Dispenser, schematic[1, 4, 1].Identifier);
+        Assert.Equal("west", schematic[1, 4, 1].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.OxidizedCopperTrapdoor, schematic[0, 4, 1].Identifier);
+        Assert.Equal("true", schematic[0, 4, 1].Properties["waterlogged"]);
+        Assert.Equal("true", schematic[0, 4, 1].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.OxidizedCutCopperStairs, schematic[3, 4, 0].Identifier);
+        Assert.Equal("top", schematic[3, 4, 0].Properties["half"]);
+        Assert.Equal(Minecraft.Blocks.Lever, schematic[4, 0, 1].Identifier);
+        Assert.Equal("false", schematic[4, 0, 1].Properties["powered"]);
+        Assert.Equal(Minecraft.Blocks.Chest, schematic[0, 5, 0].Identifier);
+        Assert.Equal("right", schematic[0, 5, 0].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.Chest, schematic[0, 5, 1].Identifier);
+        Assert.Equal("left", schematic[0, 5, 1].Properties["type"]);
+
+        // 5 ingredient droppers (1..5, 5, 0) and 5 transport hoppers (1..5, 5, 1)
+        for (int x = 1; x <= 5; x++)
+        {
+            Assert.Equal(Minecraft.Blocks.Dropper, schematic[x, 5, 0].Identifier);
+            Assert.Equal("south", schematic[x, 5, 0].Properties["facing"]);
+            Assert.Equal(Minecraft.Blocks.Hopper, schematic[x, 5, 1].Identifier);
+            Assert.Equal("west", schematic[x, 5, 1].Properties["facing"]);
+        }
+
+        // Top ingredient filter hopper (0, 4, 0): 19 + 1 + 1 + 1 paper items in slots 1..4
+        var filterItems = schematic.GetItems(0, 4, 0);
+        Assert.Equal(4, filterItems.Count);
+        Assert.All(filterItems, item => Assert.Equal(Minecraft.Items.Paper, item.Id));
+        Assert.Equal(19, filterItems.Single(i => i.Slot == 1).Count);
+        Assert.Equal(1, filterItems.Single(i => i.Slot == 2).Count);
+        Assert.Equal(1, filterItems.Single(i => i.Slot == 3).Count);
+        Assert.Equal(1, filterItems.Single(i => i.Slot == 4).Count);
+
+        // 1 brewing stand + 1 barrel + 1 dispenser + 2 chest halves + 5 droppers + 11 hoppers = 21 block entities
+        Assert.Equal(21, schematic.BlockEntities.Count);
+
+        string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, "PotionBrewer.schem");
+        SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
+        var loaded = SchematicFile.Read(spongePath, SchematicFormat.SpongeV2);
+        Assert.Equal("Potion Brewer", loaded.Metadata.Name);
+        Assert.Equal(schematic.Width, loaded.Width);
+        Assert.Equal(schematic.Height, loaded.Height);
+        Assert.Equal(schematic.Length, loaded.Length);
+        Assert.Equal(4, loaded.GetItems(0, 4, 0).Count);
+    }
+
+    [Theory]
+    [InlineData(Direction.West, 6, 2, "west")]
+    [InlineData(Direction.North, 2, 6, "north")]
+    [InlineData(Direction.East, 6, 2, "east")]
+    [InlineData(Direction.South, 2, 6, "south")]
+    public void Build_SupportsAllHorizontalFacings(Direction facing, int expectedWidth, int expectedLength, string expectedBarrelFacing)
+    {
+        var creator = new PotionBrewerSchematicCreator
+        {
+            Facing = facing
+        };
+        var schematic = creator.Build();
+
+        Assert.Equal(expectedWidth, creator.Width);
+        Assert.Equal(7, creator.Height);
+        Assert.Equal(expectedLength, creator.Length);
+        Assert.Equal(expectedWidth, schematic.Width);
+        Assert.Equal(7, schematic.Height);
+        Assert.Equal(expectedLength, schematic.Length);
+
+        bool foundBarrel = false;
+        bool foundBrewingStand = false;
+        for (int x = 0; x < schematic.Width; x++)
+        {
+            for (int y = 0; y < schematic.Height; y++)
+            {
+                for (int z = 0; z < schematic.Length; z++)
+                {
+                    var block = schematic[x, y, z];
+                    if (block.Identifier == Minecraft.Blocks.Barrel)
+                    {
+                        Assert.Equal(expectedBarrelFacing, block.Properties["facing"]);
+                        foundBarrel = true;
+                    }
+                    else if (block.Identifier == Minecraft.Blocks.BrewingStand)
+                    {
+                        foundBrewingStand = true;
+                    }
+                }
+            }
+        }
+
+        Assert.True(foundBarrel);
+        Assert.True(foundBrewingStand);
+    }
+
+    [Fact]
+    public void PlaceAndFluentExtension_SupportCustomMaterialsAndInventories()
+    {
+        var creator = new PotionBrewerSchematicCreator
+        {
+            CircuitBlock = Minecraft.Blocks.SmoothStone,
+            StairBlock = Minecraft.Blocks.StoneBrickStairs,
+            TrapdoorBlock = Minecraft.Blocks.SpruceTrapdoor,
+            Powered = true,
+            FilterItemId = Minecraft.Items.Stick,
+            InputItems = [new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 0), new ItemStack(Minecraft.Items.GlassBottle, count: 32, slot: 30)],
+            OutputItems = [new ItemStack(Minecraft.Items.Potion, count: 1, slot: 2)],
+            FuelItems = [new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 0)],
+            BottleItems = [new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 0)],
+            BrewingStandItems = [new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 4)]
+        }.WithIngredients(Minecraft.Items.NetherWart, Minecraft.Items.Gunpowder, Minecraft.Items.Redstone);
+
+        var schematic = SchematicBuilder.Create(10, 10, 5)
+            .Create(creator, startX: 2, startY: 1, startZ: 2)
+            .Build();
+
+        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[2, 1, 2].Identifier);
+        Assert.Equal(Minecraft.Blocks.StoneBrickStairs, schematic[5, 5, 2].Identifier);
+        Assert.Equal(Minecraft.Blocks.SpruceTrapdoor, schematic[2, 5, 3].Identifier);
+        Assert.Equal("true", schematic[6, 1, 3].Properties["powered"]);
+
+        Assert.All(schematic.GetItems(2, 5, 2), item => Assert.Equal(Minecraft.Items.Stick, item.Id));
+        Assert.Equal(Minecraft.Items.GlassBottle, schematic.GetItems(2, 6, 2)[0].Id);
+        Assert.Equal(Minecraft.Items.GlassBottle, schematic.GetItems(2, 6, 3)[0].Id);
+        Assert.Equal(Minecraft.Items.Potion, schematic.GetItems(2, 2, 3)[0].Id);
+        Assert.Equal(Minecraft.Items.BlazePowder, schematic.GetItems(2, 4, 3)[0].Id);
+        Assert.Equal(Minecraft.Items.GlassBottle, schematic.GetItems(3, 5, 3)[0].Id);
+        Assert.Equal(Minecraft.Items.BlazePowder, schematic.GetItems(2, 4, 2)[0].Id);
+
+        Assert.Equal(9, schematic.GetItems(3, 6, 2).Count);
+        Assert.All(schematic.GetItems(3, 6, 2), item => Assert.Equal(Minecraft.Items.NetherWart, item.Id));
+        Assert.All(schematic.GetItems(4, 6, 2), item => Assert.Equal(Minecraft.Items.Gunpowder, item.Id));
+        Assert.All(schematic.GetItems(5, 6, 2), item => Assert.Equal(Minecraft.Items.Redstone, item.Id));
+        Assert.Empty(schematic.GetItems(6, 6, 2));
+        Assert.Empty(schematic.GetItems(7, 6, 2));
+    }
+
+    [Fact]
+    public void Build_WithRotation_RotatesDimensions()
+    {
+        var rotated = new PotionBrewerSchematicCreator()
+            .WithRotation(Rotation.Clockwise90)
+            .Build();
+
+        Assert.Equal("Potion Brewer", rotated.Metadata.Name);
+        Assert.Equal(2, rotated.Width);
+        Assert.Equal(7, rotated.Height);
+        Assert.Equal(6, rotated.Length);
+    }
+
+    [Fact]
+    public void Build_InvalidArguments_ThrowsExpectedExceptions()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { Facing = Direction.Up }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { InputItems = [new ItemStack(Minecraft.Items.GlassBottle, count: 1, slot: 54)] }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { OutputItems = [new ItemStack(Minecraft.Items.Potion, count: 1, slot: 27)] }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { FuelItems = [new ItemStack(Minecraft.Items.BlazePowder, count: 1, slot: 5)] }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { BottleItems = [new ItemStack(Minecraft.Items.GlassBottle, count: 1, slot: 9)] }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { BrewingStandItems = [new ItemStack(Minecraft.Items.BlazePowder, count: 65, slot: 4)] }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator().WithIngredients("a", "b", "c", "d", "e", "f"));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new PotionBrewerSchematicCreator { DropperItems = [[new ItemStack(Minecraft.Items.NetherWart, count: 1, slot: 9)]] }.Build());
+    }
+}
