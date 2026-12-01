@@ -17,11 +17,18 @@ public sealed class SlimeLaboratorySchematicCreatorTests
 
         // Assert
         Assert.Equal(19, schematic.Width);
-        Assert.Equal(22, schematic.Height);
+        Assert.Equal(25, schematic.Height);
         Assert.Equal(19, schematic.Length);
 
         // Write to file
         string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{schematic.Metadata.Name}.schem");
+        SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
+
+        farm.LaboratoryType = SlimeLaboratoryType.Magma;
+        schematic = farm.Build();
+
+        // Write to file
+        spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{schematic.Metadata.Name}.schem");
         SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
     }
 }

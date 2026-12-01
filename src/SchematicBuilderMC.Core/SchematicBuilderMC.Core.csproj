@@ -26,4 +26,8 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../../Charon/src/Charon.Core/Charon.Core.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -4,25 +4,30 @@ using SchematicBuilderMC.Extensions;
 using SchematicBuilderMC.Models;
 using SchematicBuilderMC.Registries;
 using SchematicBuilderMC.Schematics.Contraptions;
+using Charon;
 
 namespace SchematicBuilderMC.Schematics.Farms;
 
 public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 {
+    const int Radius = 7;
+    const int BaseWidth = 2;
+    const int Width = (BaseWidth + Radius) * 2 + 1;
+    const int Length = Width;
+    const int CenterX = BaseWidth + Radius;
+    const int CenterZ = CenterX;
+
+    public SlimeLaboratoryType LaboratoryType { get; set; } = SlimeLaboratoryType.Tnt;
+
+    public int CylinderHeight { get; set; } = 16;
+
     public override SchematicBuilder Create()
     {
-        const int Radius = 7;
-        const int CylinderHeight = 16;
-        const int Height = CylinderHeight + 2;
-        const int BaseWidth = 2;
-        const int Width = (BaseWidth + Radius) * 2 + 1;
-        const int Length = Width;
-        const int CenterX = BaseWidth + Radius;
-        const int CenterZ = CenterX;
+        int Height = CylinderHeight + 9;
 
         var builder = SchematicBuilder.Create(Width, Height, Length, Rotation)
                 .WithOffset(0, 0, 0)
-                .WithName("Slime Laboratory")
+                .WithName($"Slime Laboratory with {LaboratoryType.Value()}")
                 .WithAuthor("Dirk Helbig")
                 .WithDescription("A slime laboratory schematic to produce slimes");
 
@@ -30,10 +35,6 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
         // set base layer
         builder.SetCircle(CenterX, levelY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
-        // set hopper for slime collection
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Hopper.FacingDown());
-        // set dispenser for splash potion
-        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Dispenser.FacingUp());
 
         levelY++;
 
@@ -52,9 +53,61 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
         // set top layer
         builder.SetCircle(CenterX, levelY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
-        // set dispenser for splash potion
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Dispenser.FacingDown());
+        // set hole for silverfish to drop into the killing chamber
+        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
 
+        levelY++;
+
+        // set cobweb and surrounding glass blocks
+        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
+        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX - 1, levelY, CenterZ, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX, levelY, CenterZ - 1, Minecraft.Blocks.Glass);
+        // set dispenser to apply oozing potion to silverfish
+        builder.SetBlock(CenterX, levelY, CenterZ + 1, Minecraft.Blocks.Dispenser.FacingNorth());
+
+        levelY++;
+
+        // set cobweb and surrounding glass blocks
+        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
+        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX - 1, levelY, CenterZ, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX, levelY, CenterZ - 1, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX, levelY, CenterZ + 1, Minecraft.Blocks.Glass);
+
+        levelY++;
+
+        // set cobweb and surrounding glass blocks
+        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
+        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX - 1, levelY, CenterZ, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX, levelY, CenterZ - 1, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX, levelY, CenterZ + 1, Minecraft.Blocks.Glass);
+
+        switch (LaboratoryType)
+        {
+            case SlimeLaboratoryType.Tnt:
+                // Handle TNT laboratory specific logic
+                CreateTntLaboratory(builder, levelY);
+                break;
+            case SlimeLaboratoryType.Magma:
+                // Handle Magma laboratory specific logic
+                CreateMagmaLaboratory(builder, 0);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(LaboratoryType), LaboratoryType, null);
+        }
+
+        levelY = 0;
+
+        // set hopper for slime collection
+        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Hopper.FacingDown());
+
+        return builder;
+    }
+
+    private static void CreateTntLaboratory(SchematicBuilder builder, int levelY)
+    {
         var tntDropX = CenterX + 1;
         var tntDropZ = CenterZ;
 
@@ -70,7 +123,10 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         {
             IncludeTriggerButton = true
         }, tntDropX, levelY + 1, tntDropZ);
+    }
 
-        return builder;
+    private static void CreateMagmaLaboratory(SchematicBuilder builder, int levelY)
+    {
+        builder.SetCircle(CenterX, levelY, CenterZ, Radius, Minecraft.Blocks.MagmaBlock);
     }
 }
