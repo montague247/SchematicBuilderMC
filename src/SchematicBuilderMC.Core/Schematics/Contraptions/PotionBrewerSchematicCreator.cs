@@ -81,6 +81,27 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     public IReadOnlyList<ItemStack>? BrewingStandItems { get; set; }
 
     /// <summary>
+    /// Optional target potion recipe to brew, resolved via <see cref="RecipeRegistry"/> into the 5 ingredient droppers
+    /// when <see cref="DropperItems"/> is not explicitly set. Accepts either a brewing recipe identifier
+    /// (e.g. <see cref="Minecraft.Recipes.Ids.BrewingPotionInfestedGunpowder"/>) or a target potion identifier
+    /// (e.g. <c>minecraft:infested</c> or <c>long_weakness</c>).
+    /// </summary>
+    public string? Recipe { get; set; }
+
+    /// <summary>
+    /// Optional target potion container item identifier used when resolving <see cref="Recipe"/>
+    /// (e.g. <see cref="Minecraft.Items.Potion"/>, <see cref="Minecraft.Items.SplashPotion"/>, or
+    /// <see cref="Minecraft.Items.LingeringPotion"/>). Defaults to <see cref="Minecraft.Items.Potion"/> when
+    /// <see cref="Recipe"/> is specified as a potion effect identifier.
+    /// </summary>
+    public string? PotionItemId { get; set; }
+
+    /// <summary>
+    /// Optional recipe registry used to resolve <see cref="Recipe"/>. Defaults to <see cref="Registries.RecipeRegistry.Default"/>.
+    /// </summary>
+    public RecipeRegistry? RecipeRegistry { get; set; }
+
+    /// <summary>
     /// Optional per-dropper inventories for the 5 ingredient droppers (at most 5 entries; each dropper accepts slots 0..8, counts 1..64).
     /// </summary>
     public IReadOnlyList<IReadOnlyList<ItemStack>?>? DropperItems { get; set; }
@@ -101,6 +122,52 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     public int Length => Facing is Direction.East or Direction.West ? CanonicalLength : CanonicalWidth;
 
     /// <summary>
+    /// Configures the brewer to brew the specified brewing recipe ID or target potion ID using <see cref="RecipeRegistry"/>
+    /// and returns this creator instance.
+    /// </summary>
+    public PotionBrewerSchematicCreator WithRecipe(string recipeIdOrPotionId, string? potionItemId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(recipeIdOrPotionId);
+        Recipe = recipeIdOrPotionId;
+        PotionItemId = potionItemId;
+        DropperItems = null;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures the brewer to brew the specified <see cref="MinecraftRecipe"/> using <see cref="RecipeRegistry"/>
+    /// and returns this creator instance.
+    /// </summary>
+    public PotionBrewerSchematicCreator WithRecipe(MinecraftRecipe recipe, string? potionItemId = null)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        return WithRecipe(recipe.Id, potionItemId);
+    }
+
+    /// <summary>
+    /// Resolves and returns the ordered ingredient item identifiers configured for the ingredient droppers
+    /// (from <see cref="DropperItems"/> when explicitly set, otherwise from <see cref="Recipe"/> via <see cref="RecipeRegistry"/>).
+    /// </summary>
+    public IReadOnlyList<string> GetResolvedIngredients()
+    {
+        if (DropperItems != null)
+        {
+            var explicitIngredients = new List<string>();
+            foreach (var inventory in DropperItems)
+            {
+                if (inventory is { Count: > 0 })
+                {
+                    explicitIngredients.Add(inventory[0].Id);
+                }
+            }
+
+            return explicitIngredients.AsReadOnly();
+        }
+
+        return string.IsNullOrWhiteSpace(Recipe) ? [] : ResolveRecipeIngredients();
+    }
+
+    /// <summary>
     /// Populates up to 5 ingredient droppers with full stacks of the specified ingredient item identifiers
     /// and returns this creator instance.
     /// </summary>
@@ -112,21 +179,9 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
             throw new ArgumentOutOfRangeException(nameof(ingredientIds), ingredientIds.Length, $"At most {DropperCount} ingredient droppers are supported.");
         }
 
-        var inventories = new IReadOnlyList<ItemStack>?[ingredientIds.Length];
-        for (int i = 0; i < ingredientIds.Length; i++)
-        {
-            string ingredientId = ingredientIds[i];
-            ArgumentException.ThrowIfNullOrWhiteSpace(ingredientId, nameof(ingredientIds));
-
-            var stacks = new ItemStack[9];
-            for (byte slot = 0; slot < 9; slot++)
-            {
-                stacks[slot] = new ItemStack(ingredientId, count: 64, slot: slot);
-            }
-            inventories[i] = stacks;
-        }
-
-        DropperItems = inventories;
+        Recipe = null;
+        PotionItemId = null;
+        DropperItems = BuildIngredientInventories(ingredientIds);
         return this;
     }
 
@@ -151,12 +206,16 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     {
         ValidateConfiguration();
 
+        string description = string.IsNullOrWhiteSpace(Recipe)
+            ? $"An automatic 5-ingredient potion brewer facing {Facing}."
+            : $"An automatic potion brewer for '{Recipe}' facing {Facing}.";
+
         var builder = SchematicBuilder.Create(Width, Height, Length)
             .WithRotation(Rotation)
             .WithOffset(0, 0, 0)
             .WithName("Potion Brewer")
             .WithAuthor("SchematicBuilderMC")
-            .WithDescription($"An automatic 5-ingredient potion brewer facing {Facing}.");
+            .WithDescription(description);
 
         return Place(builder, 0, 0, 0);
     }
@@ -261,11 +320,14 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
         builder.SetDoubleChest(0, 5, 0, 0, 5, 1, Direction.West, CloneItems(InputItems));
 
         // 5 ingredient droppers (x = 1..5, y = 5, z = 0) and transport hoppers (x = 1..5, y = 5, z = 1)
+        IReadOnlyList<IReadOnlyList<ItemStack>?>? effectiveDropperItems =
+            DropperItems ?? (string.IsNullOrWhiteSpace(Recipe) ? null : BuildIngredientInventories(ResolveRecipeIngredients()));
+
         BlockState southDropper = Minecraft.Blocks.Dropper.WithFacing(Direction.South).WithProperty("triggered", "false");
         for (int i = 0; i < DropperCount; i++)
         {
             int x = i + 1;
-            IReadOnlyList<ItemStack>? items = DropperItems != null && i < DropperItems.Count ? DropperItems[i] : null;
+            IReadOnlyList<ItemStack>? items = effectiveDropperItems != null && i < effectiveDropperItems.Count ? effectiveDropperItems[i] : null;
             builder.SetBlock(x, 5, 0, southDropper);
             builder.SetContainer(Minecraft.Blocks.Dropper, Minecraft.BlockEntities.Dropper, x, 5, 0, CloneItems(items));
 
@@ -309,6 +371,17 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
         ValidateContainerItems(BottleItems, maxSlot: 8, nameof(BottleItems), "Dispenser item slot must be between 0 and 8.");
         ValidateContainerItems(BrewingStandItems, maxSlot: 4, nameof(BrewingStandItems), "Brewing stand item slot must be between 0 and 4.");
 
+        if (PotionItemId != null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(PotionItemId);
+        }
+
+        if (Recipe != null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(Recipe);
+            ResolveRecipeIngredients();
+        }
+
         if (DropperItems != null)
         {
             if (DropperItems.Count > DropperCount)
@@ -321,6 +394,84 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
                 ValidateContainerItems(dropperInventory, maxSlot: 8, nameof(DropperItems), "Dropper item slot must be between 0 and 8.");
             }
         }
+    }
+
+    private IReadOnlyList<string> ResolveRecipeIngredients()
+    {
+        var registry = RecipeRegistry ?? Minecraft.Recipes.Registry;
+        string recipeValue = Recipe!;
+
+        IReadOnlyList<MinecraftRecipe> chain;
+        if (registry.TryGetById(recipeValue, out MinecraftRecipe? matchedRecipe) && matchedRecipe != null)
+        {
+            if (matchedRecipe.Type != RecipeType.Brewing)
+            {
+                throw new ArgumentException($"Recipe '{recipeValue}' is of type '{matchedRecipe.RawType}', not a brewing recipe.", nameof(Recipe));
+            }
+
+            if (!string.IsNullOrWhiteSpace(PotionItemId))
+            {
+                string normalizedPotionItem = RecipeRegistry.NormalizeItemOrTagIdentifier(PotionItemId);
+                if (!string.Equals(matchedRecipe.ResultItemId, normalizedPotionItem, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(matchedRecipe.ResultPotionId))
+                {
+                    chain = registry.GetBrewingChainForPotion(matchedRecipe.ResultPotionId, normalizedPotionItem);
+                }
+                else
+                {
+                    chain = registry.GetBrewingChain(matchedRecipe.Id);
+                }
+            }
+            else
+            {
+                chain = registry.GetBrewingChain(matchedRecipe.Id);
+            }
+        }
+        else
+        {
+            string targetItem = string.IsNullOrWhiteSpace(PotionItemId)
+                ? Minecraft.Items.Potion
+                : RecipeRegistry.NormalizeItemOrTagIdentifier(PotionItemId);
+            chain = registry.GetBrewingChainForPotion(recipeValue, targetItem);
+        }
+
+        if (chain.Count > DropperCount)
+        {
+            throw new InvalidOperationException(
+                $"Brewing recipe '{recipeValue}' requires {chain.Count} ingredient steps, which exceeds the {DropperCount} droppers supported by PotionBrewerSchematicCreator.");
+        }
+
+        var ingredients = new List<string>(chain.Count);
+        foreach (MinecraftRecipe step in chain)
+        {
+            if (string.IsNullOrWhiteSpace(step.BrewingReagentItemId))
+            {
+                throw new InvalidOperationException($"Brewing step '{step.Id}' does not specify a reagent item.");
+            }
+
+            ingredients.Add(step.BrewingReagentItemId);
+        }
+
+        return ingredients.AsReadOnly();
+    }
+
+    private static IReadOnlyList<ItemStack>?[] BuildIngredientInventories(IReadOnlyList<string> ingredientIds)
+    {
+        var inventories = new IReadOnlyList<ItemStack>?[ingredientIds.Count];
+        for (int i = 0; i < ingredientIds.Count; i++)
+        {
+            string ingredientId = ingredientIds[i];
+            ArgumentException.ThrowIfNullOrWhiteSpace(ingredientId, nameof(ingredientIds));
+
+            var stacks = new ItemStack[9];
+            for (byte slot = 0; slot < 9; slot++)
+            {
+                stacks[slot] = new ItemStack(ingredientId, count: 64, slot: slot);
+            }
+            inventories[i] = stacks;
+        }
+
+        return inventories;
     }
 
     private static void ValidateContainerItems(IReadOnlyList<ItemStack>? items, int maxSlot, string paramName, string slotMessage)

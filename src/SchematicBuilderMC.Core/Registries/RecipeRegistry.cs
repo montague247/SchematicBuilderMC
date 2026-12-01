@@ -365,6 +365,88 @@ public sealed class RecipeRegistry
     }
 
     /// <summary>
+    /// Finds all <see cref="RecipeType.Brewing"/> recipes optionally filtered by result potion ID, result item ID, or reagent item ID.
+    /// </summary>
+    public IReadOnlyList<MinecraftRecipe> FindBrewingRecipes(
+        string? resultPotionId = null,
+        string? resultItemId = null,
+        string? reagentItemId = null)
+    {
+        string? normalizedPotion = string.IsNullOrWhiteSpace(resultPotionId) ? null : NormalizeItemOrTagIdentifier(resultPotionId);
+        string? normalizedResult = string.IsNullOrWhiteSpace(resultItemId) ? null : NormalizeItemOrTagIdentifier(resultItemId);
+        string? normalizedReagent = string.IsNullOrWhiteSpace(reagentItemId) ? null : NormalizeItemOrTagIdentifier(reagentItemId);
+
+        var matches = new List<MinecraftRecipe>();
+        foreach (MinecraftRecipe recipe in FindByType(RecipeType.Brewing))
+        {
+            if (normalizedPotion != null && !string.Equals(recipe.ResultPotionId, normalizedPotion, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (normalizedResult != null && !string.Equals(recipe.ResultItemId, normalizedResult, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (normalizedReagent != null && !string.Equals(recipe.BrewingReagentItemId, normalizedReagent, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            matches.Add(recipe);
+        }
+
+        return matches.AsReadOnly();
+    }
+
+    /// <summary>
+    /// Resolves the shortest ordered sequence of <see cref="RecipeType.Brewing"/> steps starting from a water bottle
+    /// (<c>minecraft:potion</c> with <c>minecraft:water</c>) to perform the specified brewing <paramref name="recipeId"/>.
+    /// </summary>
+    public IReadOnlyList<MinecraftRecipe> GetBrewingChain(string recipeId)
+    {
+        MinecraftRecipe target = GetById(recipeId);
+        if (target.Type != RecipeType.Brewing)
+        {
+            throw new ArgumentException($"Recipe '{recipeId}' is of type '{target.RawType}', not a brewing recipe.", nameof(recipeId));
+        }
+
+        if (string.IsNullOrWhiteSpace(target.BrewingInputItemId) || string.IsNullOrWhiteSpace(target.InputPotionId))
+        {
+            throw new InvalidOperationException($"Brewing recipe '{target.Id}' does not specify input potion metadata.");
+        }
+
+        IReadOnlyList<MinecraftRecipe> prefix = FindShortestBrewingPath(
+            Minecraft.Items.Potion,
+            "minecraft:water",
+            target.BrewingInputItemId,
+            target.InputPotionId)
+            ?? throw new KeyNotFoundException($"No brewing chain found from water bottle to input '{target.BrewingInputItemId}[{target.InputPotionId}]' for recipe '{target.Id}'.");
+
+        var chain = new List<MinecraftRecipe>(prefix.Count + 1);
+        chain.AddRange(prefix);
+        chain.Add(target);
+        return chain.AsReadOnly();
+    }
+
+    /// <summary>
+    /// Resolves the shortest ordered sequence of <see cref="RecipeType.Brewing"/> steps starting from a water bottle
+    /// (<c>minecraft:potion</c> with <c>minecraft:water</c>) to brew <paramref name="potionId"/> as <paramref name="resultItemId"/>.
+    /// </summary>
+    public IReadOnlyList<MinecraftRecipe> GetBrewingChainForPotion(string potionId, string resultItemId = Minecraft.Items.Potion)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(potionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resultItemId);
+
+        string normalizedPotion = NormalizeItemOrTagIdentifier(potionId);
+        string normalizedResult = NormalizeItemOrTagIdentifier(resultItemId);
+
+        return FindShortestBrewingPath(Minecraft.Items.Potion, "minecraft:water", normalizedResult, normalizedPotion)
+            ?? throw new KeyNotFoundException($"No brewing recipe chain found for potion '{normalizedPotion}' as '{normalizedResult}' in the Minecraft {Version} recipe registry.");
+    }
+
+    /// <summary>
     /// Searches recipes using optional text query, result item, ingredient (with optional tag expansion), type, category, and group filters.
     /// </summary>
     public IReadOnlyList<MinecraftRecipe> Search(
@@ -512,13 +594,15 @@ public sealed class RecipeRegistry
         if (normalizedQueryId != null)
         {
             if (string.Equals(recipe.Id, normalizedQueryId, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(recipe.ResultItemId, normalizedQueryId, StringComparison.OrdinalIgnoreCase))
+                string.Equals(recipe.ResultItemId, normalizedQueryId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(recipe.ResultPotionId, normalizedQueryId, StringComparison.OrdinalIgnoreCase))
             {
                 return 0;
             }
         }
 
-        if (recipe.ResultItemId != null && recipe.ResultItemId.Contains(rawQuery, StringComparison.OrdinalIgnoreCase))
+        if ((recipe.ResultItemId != null && recipe.ResultItemId.Contains(rawQuery, StringComparison.OrdinalIgnoreCase)) ||
+            (recipe.ResultPotionId != null && recipe.ResultPotionId.Contains(rawQuery, StringComparison.OrdinalIgnoreCase)))
         {
             return 1;
         }
@@ -584,6 +668,8 @@ public sealed class RecipeRegistry
             : null;
 
         (string? resultItemId, int resultCount) = ParseResult(obj);
+        string? inputPotionId = recipeType == RecipeType.Brewing ? ParseInputPotionId(obj) : null;
+        string? resultPotionId = recipeType == RecipeType.Brewing ? ParseResultPotionId(obj) : null;
 
         IReadOnlyList<string>? pattern = null;
         IReadOnlyDictionary<char, RecipeIngredient>? keyMap = null;
@@ -673,7 +759,160 @@ public sealed class RecipeRegistry
             keyMap,
             ingredients.AsReadOnly(),
             experience,
-            cookingTime);
+            cookingTime,
+            inputPotionId,
+            resultPotionId);
+    }
+
+    private IReadOnlyList<MinecraftRecipe>? FindShortestBrewingPath(
+        string startItemId,
+        string startPotionId,
+        string targetItemId,
+        string targetPotionId)
+    {
+        var startState = (Item: startItemId, Potion: startPotionId);
+        var targetState = (Item: targetItemId, Potion: targetPotionId);
+        if (StateComparer.Equals(startState, targetState))
+        {
+            return Array.Empty<MinecraftRecipe>();
+        }
+
+        var adjacency = new Dictionary<(string Item, string Potion), List<MinecraftRecipe>>(StateComparer);
+        foreach (MinecraftRecipe recipe in FindByType(RecipeType.Brewing))
+        {
+            if (string.IsNullOrWhiteSpace(recipe.BrewingInputItemId) ||
+                string.IsNullOrWhiteSpace(recipe.InputPotionId) ||
+                string.IsNullOrWhiteSpace(recipe.ResultItemId) ||
+                string.IsNullOrWhiteSpace(recipe.ResultPotionId))
+            {
+                continue;
+            }
+
+            var src = (recipe.BrewingInputItemId, recipe.InputPotionId);
+            if (!adjacency.TryGetValue(src, out var list))
+            {
+                list = [];
+                adjacency[src] = list;
+            }
+
+            list.Add(recipe);
+        }
+
+        foreach (List<MinecraftRecipe> edges in adjacency.Values)
+        {
+            edges.Sort((a, b) =>
+            {
+                int rankCmp = GetBrewingContainerRank(a.ResultItemId).CompareTo(GetBrewingContainerRank(b.ResultItemId));
+                return rankCmp != 0 ? rankCmp : string.Compare(a.Id, b.Id, StringComparison.Ordinal);
+            });
+        }
+
+        var visited = new HashSet<(string Item, string Potion)>(StateComparer) { startState };
+        var parent = new Dictionary<(string Item, string Potion), ((string Item, string Potion) Prev, MinecraftRecipe Edge)>(StateComparer);
+        var queue = new Queue<(string Item, string Potion)>();
+        queue.Enqueue(startState);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!adjacency.TryGetValue(current, out var edges))
+            {
+                continue;
+            }
+
+            foreach (MinecraftRecipe edge in edges)
+            {
+                var next = (edge.ResultItemId!, edge.ResultPotionId!);
+                if (!visited.Add(next))
+                {
+                    continue;
+                }
+
+                parent[next] = (current, edge);
+                if (StateComparer.Equals(next, targetState))
+                {
+                    var path = new List<MinecraftRecipe>();
+                    var cursor = next;
+                    while (parent.TryGetValue(cursor, out var step))
+                    {
+                        path.Add(step.Edge);
+                        cursor = step.Prev;
+                    }
+
+                    path.Reverse();
+                    return path.AsReadOnly();
+                }
+
+                queue.Enqueue(next);
+            }
+        }
+
+        return null;
+    }
+
+    private static int GetBrewingContainerRank(string? itemId) => itemId?.ToLowerInvariant() switch
+    {
+        Minecraft.Items.Potion => 0,
+        Minecraft.Items.SplashPotion => 1,
+        Minecraft.Items.LingeringPotion => 2,
+        _ => 3
+    };
+
+    private static readonly IEqualityComparer<(string Item, string Potion)> StateComparer = new BrewingStateComparer();
+
+    private sealed class BrewingStateComparer : IEqualityComparer<(string Item, string Potion)>
+    {
+        public bool Equals((string Item, string Potion) x, (string Item, string Potion) y) =>
+            string.Equals(x.Item, y.Item, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.Potion, y.Potion, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Item, string Potion) obj) =>
+            HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Item),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Potion));
+    }
+
+    private static string? ParseInputPotionId(JsonElement obj)
+    {
+        if (obj.TryGetProperty("input", out var inputProp) &&
+            inputProp.ValueKind == JsonValueKind.Object &&
+            inputProp.TryGetProperty("potion_contents", out var pcProp) &&
+            pcProp.ValueKind == JsonValueKind.Object)
+        {
+            JsonElement potionProp;
+            if (pcProp.TryGetProperty("potions", out potionProp) && potionProp.ValueKind == JsonValueKind.String ||
+                pcProp.TryGetProperty("potion", out potionProp) && potionProp.ValueKind == JsonValueKind.String)
+            {
+                string? val = potionProp.GetString();
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    return NormalizeItemOrTagIdentifier(val);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ParseResultPotionId(JsonElement obj)
+    {
+        if ((obj.TryGetProperty("output", out var target) || obj.TryGetProperty("result", out target)) &&
+            target.ValueKind == JsonValueKind.Object &&
+            target.TryGetProperty("components", out var compProp) &&
+            compProp.ValueKind == JsonValueKind.Object &&
+            compProp.TryGetProperty("minecraft:potion_contents", out var pcProp) &&
+            pcProp.ValueKind == JsonValueKind.Object &&
+            pcProp.TryGetProperty("potion", out var potionProp) &&
+            potionProp.ValueKind == JsonValueKind.String)
+        {
+            string? val = potionProp.GetString();
+            if (!string.IsNullOrWhiteSpace(val))
+            {
+                return NormalizeItemOrTagIdentifier(val);
+            }
+        }
+
+        return null;
     }
 
     private static (string? ItemId, int Count) ParseResult(JsonElement obj)

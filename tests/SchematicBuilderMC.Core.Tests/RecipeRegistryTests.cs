@@ -222,6 +222,42 @@ public sealed class RecipeRegistryTests
         Assert.Throws<ArgumentNullException>(() => ((ItemStack)null!).GetRecipes());
     }
 
+    [Fact]
+    public void BrewingRecipes_ExposePotionMetadataAndResolveChains()
+    {
+        var awkwardStone = Minecraft.Recipes.GetById(Minecraft.Recipes.Ids.BrewingPotionAwkwardStone);
+        Assert.Equal(RecipeType.Brewing, awkwardStone.Type);
+        Assert.Equal(Minecraft.Items.Potion, awkwardStone.BrewingInputItemId);
+        Assert.Equal("minecraft:awkward", awkwardStone.InputPotionId);
+        Assert.Equal(Minecraft.Items.Stone, awkwardStone.BrewingReagentItemId);
+        Assert.Equal(Minecraft.Items.Potion, awkwardStone.ResultItemId);
+        Assert.Equal("minecraft:infested", awkwardStone.ResultPotionId);
+
+        var infestedMatches = Minecraft.Recipes.FindBrewingRecipes(
+            resultPotionId: "infested",
+            resultItemId: Minecraft.Items.SplashPotion);
+        Assert.Contains(infestedMatches, r => r.Id == Minecraft.Recipes.Ids.BrewingPotionInfestedGunpowder);
+
+        var chainById = Minecraft.Recipes.GetBrewingChain(Minecraft.Recipes.Ids.BrewingPotionInfestedGunpowder);
+        Assert.Equal(
+            [Minecraft.Items.NetherWart, Minecraft.Items.Stone, Minecraft.Items.Gunpowder],
+            chainById.Select(r => r.BrewingReagentItemId));
+
+        var chainByPotion = Minecraft.Recipes.GetBrewingChainForPotion("strong_harming", Minecraft.Items.SplashPotion);
+        Assert.Equal(
+            [
+                Minecraft.Items.NetherWart,
+                Minecraft.Items.GlisteringMelonSlice,
+                Minecraft.Items.FermentedSpiderEye,
+                Minecraft.Items.GlowstoneDust,
+                Minecraft.Items.Gunpowder
+            ],
+            chainByPotion.Select(r => r.BrewingReagentItemId));
+
+        Assert.Throws<ArgumentException>(() => Minecraft.Recipes.GetBrewingChain(Minecraft.Recipes.Ids.Hopper));
+        Assert.Throws<KeyNotFoundException>(() => Minecraft.Recipes.GetBrewingChainForPotion("luck"));
+    }
+
     private static void FillFactoryRecipes(List<string> blocks, string blockId)
     {
         blocks.Add(blockId);

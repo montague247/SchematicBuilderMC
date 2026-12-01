@@ -141,7 +141,9 @@ public sealed class MinecraftRecipe
         IReadOnlyDictionary<char, RecipeIngredient>? key,
         IReadOnlyList<RecipeIngredient> ingredients,
         float? experience,
-        int? cookingTime)
+        int? cookingTime,
+        string? inputPotionId = null,
+        string? resultPotionId = null)
     {
         Id = id;
         Type = type;
@@ -155,6 +157,8 @@ public sealed class MinecraftRecipe
         Ingredients = ingredients;
         Experience = experience;
         CookingTime = cookingTime;
+        InputPotionId = inputPotionId;
+        ResultPotionId = resultPotionId;
     }
 
     /// <summary>Namespaced recipe identifier (e.g. <c>minecraft:hopper</c>).</summary>
@@ -194,6 +198,18 @@ public sealed class MinecraftRecipe
 
     /// <summary>Cooking duration in game ticks for furnace/cooking recipes.</summary>
     public int? CookingTime { get; }
+
+    /// <summary>Input potion effect identifier for <see cref="RecipeType.Brewing"/> recipes (e.g. <c>minecraft:awkward</c>).</summary>
+    public string? InputPotionId { get; }
+
+    /// <summary>Result potion effect identifier for <see cref="RecipeType.Brewing"/> recipes (e.g. <c>minecraft:infested</c>).</summary>
+    public string? ResultPotionId { get; }
+
+    /// <summary>Input container item identifier for <see cref="RecipeType.Brewing"/> recipes (e.g. <c>minecraft:potion</c>).</summary>
+    public string? BrewingInputItemId => Type == RecipeType.Brewing && Ingredients.Count > 0 ? Ingredients[0].Primary : null;
+
+    /// <summary>Reagent item identifier consumed by <see cref="RecipeType.Brewing"/> recipes (e.g. <c>minecraft:nether_wart</c>).</summary>
+    public string? BrewingReagentItemId => Type == RecipeType.Brewing && Ingredients.Count > 1 ? Ingredients[1].Primary : null;
 
     /// <summary>
     /// Aggregates <see cref="Ingredients"/> into counts per distinct <see cref="RecipeIngredient"/>.

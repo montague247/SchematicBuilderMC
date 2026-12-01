@@ -48,6 +48,29 @@ public static partial class Minecraft
         public static IReadOnlyList<MinecraftRecipe> FindByGroup(string group) => Registry.FindByGroup(group);
 
         /// <summary>
+        /// Finds all <see cref="RecipeType.Brewing"/> recipes optionally filtered by result potion ID, result item ID, or reagent item ID.
+        /// </summary>
+        public static IReadOnlyList<MinecraftRecipe> FindBrewingRecipes(
+            string? resultPotionId = null,
+            string? resultItemId = null,
+            string? reagentItemId = null) =>
+            Registry.FindBrewingRecipes(resultPotionId, resultItemId, reagentItemId);
+
+        /// <summary>
+        /// Resolves the shortest ordered sequence of <see cref="RecipeType.Brewing"/> steps starting from a water bottle
+        /// to perform the specified brewing <paramref name="recipeId"/>.
+        /// </summary>
+        public static IReadOnlyList<MinecraftRecipe> GetBrewingChain(string recipeId) =>
+            Registry.GetBrewingChain(recipeId);
+
+        /// <summary>
+        /// Resolves the shortest ordered sequence of <see cref="RecipeType.Brewing"/> steps starting from a water bottle
+        /// to brew <paramref name="potionId"/> as <paramref name="resultItemId"/>.
+        /// </summary>
+        public static IReadOnlyList<MinecraftRecipe> GetBrewingChainForPotion(string potionId, string resultItemId = Minecraft.Items.Potion) =>
+            Registry.GetBrewingChainForPotion(potionId, resultItemId);
+
+        /// <summary>
         /// Searches recipes using optional query text, result item, ingredient (with optional tag expansion), type, category, and group filters.
         /// </summary>
         public static IReadOnlyList<MinecraftRecipe> Search(
