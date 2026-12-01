@@ -6,12 +6,14 @@ using SchematicBuilderMC.Extensions;
 using SchematicBuilderMC.Models;
 using SchematicBuilderMC.Registries;
 using SchematicBuilderMC.Schematics.Contraptions;
+using SchematicBuilderMC.Schematics.Redstone.Internal;
 
 namespace SchematicBuilderMC.Schematics.Farms;
 
 /// <summary>
-/// Builds a silverfish-and-oozing slime laboratory farm with either a TNT duper or magma killing floor
-/// and configurable Splash Potion of Oozing supply for the chamber dispenser.
+/// Builds a silverfish-and-oozing slime laboratory farm with either a TNT duper or magma killing floor,
+/// an observer above the top cobweb that starts a one-shot 15-second hopper clock timer to fire the dispenser,
+/// and configurable Splash Potion of Oozing supply.
 /// </summary>
 public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 {
@@ -39,9 +41,15 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
     /// <summary>
     /// Controls whether the killing-chamber dispenser starts empty, pre-filled with Splash Potions of Oozing,
-    /// or connected to an automatic <see cref="PotionBrewerSchematicCreator"/> (default <see cref="SlimeLaboratoryPotionMode.Empty"/>).
+    /// or connected to an automatic <see cref="PotionBrewerSchematicCreator"/> (default <see cref="SlimeLaboratoryPotionMode.PotionBrewer"/>).
     /// </summary>
     public SlimeLaboratoryPotionMode PotionMode { get; set; } = SlimeLaboratoryPotionMode.PotionBrewer;
+
+    /// <summary>
+    /// Delay timer duration before the dispenser triggers once silverfish pass the sensor (default <c>15</c> seconds).
+    /// Further sensor triggers are ignored until the timer cycle completes.
+    /// </summary>
+    public TimeSpan TimerDuration { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// Configures <see cref="PotionMode"/> and returns this creator instance.
@@ -70,6 +78,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         PlaceBaseAndCylinder(builder, topLayerY);
         PlaceKillingChamber(builder, topLayerY, chamberBottomY, chamberTopY);
         PlaceDispenserAndPotionSupply(builder, chamberBottomY);
+        PlaceSilverfishTimerCircuit(builder, chamberBottomY);
 
         if (LaboratoryType == SlimeLaboratoryType.Tnt)
         {
@@ -160,6 +169,151 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         }
     }
 
+    /// <summary>
+    /// Places a tripwire + north-facing observer above the top cobweb, two RS-NOR latches, and a one-shot
+    /// Etho hopper clock on the upper quartz deck so passing silverfish start a single timer cycle that
+    /// fires the dispenser upon completion and ignores further triggers until finished.
+    /// </summary>
+    private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y)
+    {
+        int sensorY = y + 3; // y = 21: immediately above top cobweb (9, 20, 9)
+        int timerItemCount = GetTimerItemCount();
+
+        // Silverfish detector: pass-through tripwire above top cobweb + observer looking north at it
+        builder.SetBlock(
+            CenterX,
+            sensorY,
+            CenterZ,
+            Minecraft.Blocks.Tripwire
+                .WithProperty("attached", "false")
+                .WithProperty("disarmed", "false")
+                .WithProperty("powered", "false")
+                .WithProperty("north", "false")
+                .WithProperty("east", "false")
+                .WithProperty("south", "false")
+                .WithProperty("west", "false"));
+        CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, sensorY, CenterZ + 1), Direction.North);
+
+        // Elevated signal bridge from observer (9, 21, 11) down to Latch1 SET (17, 18, 10) using top slabs to isolate y = 18 lines below
+        BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
+        builder.SetBlock(CenterX, y + 2, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX, sensorY, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+
+        for (int x = 10; x <= 16; x++)
+        {
+            builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
+            builder.SetBlock(x, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        }
+
+        builder.SetBlock(17, y, CenterZ + 2, topSlab);
+        builder.SetBlock(17, y + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+
+        // Latch1 (X = 14..17, Z = 9..10): ignores re-triggers while running and unlocks Hopper A when set
+        PlaceRsNorLatch(
+            builder,
+            startX: 14,
+            y: y,
+            startZ: 9,
+            litTorchOnMaxZ: false,
+            wireSet: CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: true, west: true).WithProperty("south", "up"),
+            wireReset: CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true, power: 14));
+        builder.SetBlock(14, y, 11, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 13));
+        builder.SetBlock(14, y, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 12));
+
+        // 15-second Etho hopper clock (X = 11..16, Z = 13..14): Hopper A at x = 14 holds timerItemCount items, Hopper B at x = 13
+        builder.SetBlock(11, y, 13, Minecraft.Blocks.QuartzBlock);
+        CircuitLayout.SetComparator(builder, new BlockPosition(12, y, 13), Direction.West);
+        CircuitLayout.SetHopper(builder, new BlockPosition(13, y, 13), Direction.East, enabled: false);
+        CircuitLayout.SetHopper(
+            builder,
+            new BlockPosition(14, y, 13),
+            Direction.West,
+            enabled: false,
+            CircuitLayout.CreateItemStacks(Minecraft.Items.Cobblestone, timerItemCount, maxSlots: 5));
+        CircuitLayout.SetComparator(builder, new BlockPosition(15, y, 13), Direction.East, powered: true);
+        builder.SetBlock(16, y, 13, Minecraft.Blocks.QuartzBlock);
+
+        builder.SetBlock(10, y, 13, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: true));
+        builder.SetBlock(10, y, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(11, y, 14), Direction.East, delay: 4);
+        builder.SetPiston(12, y, 14, Direction.East, sticky: true);
+        builder.SetBlock(13, y, 14, Minecraft.Blocks.RedstoneBlock);
+        builder.SetPiston(15, y, 14, Direction.West, sticky: true);
+        builder.SetBlock(16, y, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true, power: 15));
+
+        // Latch2 (X = 9..12, Z = 15..16): records arrival of redstone block at x = 14 during the return half-cycle
+        CircuitLayout.SetRepeater(builder, new BlockPosition(14, y, 15), Direction.South);
+        builder.SetBlock(14, y, 16, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        builder.SetBlock(13, y, 16, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        PlaceRsNorLatch(
+            builder,
+            startX: 9,
+            y: y,
+            startZ: 15,
+            litTorchOnMaxZ: true,
+            wireSet: CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: true),
+            wireReset: CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: true, power: 15));
+        builder.SetBlock(8, y, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false, power: 14));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(8, y, 14), Direction.North, powered: true);
+
+        // Finish NOR gate (8, y, 13) + west torch (7, y, 13) -> pulses when Comparator B drops after second half-cycle
+        CircuitLayout.SetRepeater(builder, new BlockPosition(9, y, 13), Direction.West);
+        builder.SetBlock(8, y, 13, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(7, y, 13, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(false));
+
+        // Finish branch 1: triggers dispenser (9, y, 10) and resets Latch1 via diode repeater (13, y, 10)
+        builder.SetBlock(7, y, 12, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        builder.SetBlock(8, y, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(9, y, 12, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(9, y, 11), Direction.North);
+        builder.SetBlock(10, y, 12, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        builder.SetBlock(10, y, 11, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(10, y, 10, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        builder.SetBlock(11, y, 10, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(12, y, 10, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(13, y, 10), Direction.East);
+
+        // Finish branch 2: resets Latch2 via diode repeater (8, y, 16)
+        builder.SetBlock(6, y, 13, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        builder.SetBlock(6, y, 14, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(6, y, 15, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(6, y, 16, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        builder.SetBlock(7, y, 16, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(8, y, 16), Direction.East);
+    }
+
+    private static void PlaceRsNorLatch(
+        SchematicBuilder builder,
+        int startX,
+        int y,
+        int startZ,
+        bool litTorchOnMaxZ,
+        BlockState wireSet,
+        BlockState wireReset)
+    {
+        int idleRowZ = litTorchOnMaxZ ? startZ + 1 : startZ;
+        int activeRowZ = litTorchOnMaxZ ? startZ : startZ + 1;
+
+        bool linkNorth = litTorchOnMaxZ;
+        bool linkSouth = !litTorchOnMaxZ;
+
+        builder.SetBlock(startX, y, idleRowZ, CircuitLayout.CreateWire(Direction.East, north: linkNorth, east: true, south: linkSouth, west: false, power: 15));
+        builder.SetBlock(startX + 1, y, idleRowZ, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(true));
+        builder.SetBlock(startX + 2, y, idleRowZ, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(startX + 3, y, idleRowZ, CircuitLayout.CreateWire(Direction.East, north: linkNorth, east: false, south: linkSouth, west: true));
+
+        builder.SetBlock(startX, y, activeRowZ, wireReset);
+        builder.SetBlock(startX + 1, y, activeRowZ, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(startX + 2, y, activeRowZ, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.East).WithLit(false));
+        builder.SetBlock(startX + 3, y, activeRowZ, wireSet);
+    }
+
+    private int GetTimerItemCount()
+    {
+        int ticks = CircuitLayout.ResolveGameTicks(TimerDuration, null, defaultGameTicks: 300, minGameTicks: 16, stepGameTicks: 16);
+        return Math.Clamp((int)Math.Round(ticks / 16.0), 1, 320);
+    }
+
     private static void PlaceTntMechanism(SchematicBuilder builder, int chamberTopY)
     {
         int tntDropX = CenterX + 1;
@@ -192,6 +346,11 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         if (CylinderHeight < 4)
         {
             throw new ArgumentOutOfRangeException(nameof(CylinderHeight), CylinderHeight, "Cylinder height must be at least 4.");
+        }
+
+        if (TimerDuration <= TimeSpan.Zero || TimerDuration > TimeSpan.FromSeconds(256))
+        {
+            throw new ArgumentOutOfRangeException(nameof(TimerDuration), TimerDuration, "TimerDuration must be greater than 0 and at most 256 seconds.");
         }
     }
 

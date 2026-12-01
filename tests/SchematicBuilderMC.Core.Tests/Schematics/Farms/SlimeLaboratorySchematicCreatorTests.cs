@@ -29,6 +29,20 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 0, 9].Identifier);
         Assert.Equal("down", schematic[9, 0, 9].Properties["facing"]);
 
+        // Silverfish tripwire + observer above top cobweb (9, 20, 9), 15s hopper clock (19 items), and dispenser trigger repeater
+        Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
+        Assert.Equal("false", schematic[9, 21, 9].Properties["powered"]);
+        Assert.Equal(Minecraft.Blocks.Observer, schematic[9, 21, 10].Identifier);
+        Assert.Equal("north", schematic[9, 21, 10].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[9, 18, 11].Identifier);
+        Assert.Equal("south", schematic[9, 18, 11].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[13, 18, 13].Identifier);
+        Assert.Empty(schematic.GetItems(13, 18, 13));
+        ItemStack timerStack = Assert.Single(schematic.GetItems(14, 18, 13));
+        Assert.Equal(Minecraft.Items.Cobblestone, timerStack.Id);
+        Assert.Equal(19, timerStack.Count);
+        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[13, 18, 14].Identifier);
+
         // Write to file
         string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{schematic.Metadata.Name}.schem");
         SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
@@ -142,5 +156,25 @@ public sealed class SlimeLaboratorySchematicCreatorTests
             new SlimeLaboratorySchematicCreator { LaboratoryType = (SlimeLaboratoryType)99 }.Build());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SlimeLaboratorySchematicCreator { PotionMode = (SlimeLaboratoryPotionMode)99 }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { TimerDuration = TimeSpan.Zero }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { TimerDuration = TimeSpan.FromSeconds(257) }.Build());
+    }
+
+    [Fact]
+    public void Build_WithEmptyPotionMode_LeavesDispenserEmptyWithoutPotionBrewerAndKeepsTimer()
+    {
+        var farm = new SlimeLaboratorySchematicCreator()
+            .WithPotionMode(SlimeLaboratoryPotionMode.Empty);
+
+        var schematic = farm.Build();
+
+        Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 18, 10].Identifier);
+        Assert.Empty(schematic.GetItems(9, 18, 10));
+        Assert.Equal(Minecraft.Blocks.Air, schematic[8, 18, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.Observer, schematic[9, 21, 10].Identifier);
+        Assert.Equal(19, Assert.Single(schematic.GetItems(14, 18, 13)).Count);
     }
 }
