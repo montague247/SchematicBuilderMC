@@ -19,7 +19,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
 
         // Assert
         Assert.Equal(19, schematic.Width);
-        Assert.Equal(30, schematic.Height);
+        Assert.Equal(31, schematic.Height);
         Assert.Equal(19, schematic.Length);
         Assert.Equal(SlimeLaboratoryPotionMode.PotionBrewer, farm.PotionMode);
         Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 18, 10].Identifier);
@@ -28,13 +28,19 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 0, 9].Identifier);
         Assert.Equal("down", schematic[9, 0, 9].Properties["facing"]);
 
-        // 7x7 quartz layer raised to y = 25 in PotionBrewer mode (1 block above PotionBrewer), with extended glass and clear chest opening
+        // 7x7 quartz layer raised to y = 25 in PotionBrewer mode (1 block above PotionBrewer), surrounded by Quartz wall at x/z = 5..13, y = 25..26
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[6, 25, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[12, 25, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 25, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[5, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[5, 26, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[13, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[13, 26, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 26, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 26, 13].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[10, 25, 9].Identifier);
-        Assert.Equal(Minecraft.Blocks.Air, schematic[5, 25, 9].Identifier);
-        Assert.Equal(Minecraft.Blocks.Air, schematic[13, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[4, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[14, 25, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[9, 26, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[6, 24, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[6, 24, 11].Identifier);
@@ -83,7 +89,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         var schematic = farm.Build();
 
         Assert.Equal(19, schematic.Width);
-        Assert.Equal(26, schematic.Height);
+        Assert.Equal(27, schematic.Height);
         Assert.Equal(19, schematic.Length);
         Assert.Equal(Minecraft.Blocks.Air, schematic[7, 18, 10].Identifier);
 
@@ -124,7 +130,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         var schematic = farm.Build();
 
         Assert.Equal(19, schematic.Width);
-        Assert.Equal(30, schematic.Height);
+        Assert.Equal(31, schematic.Height);
         Assert.Equal(19, schematic.Length);
 
         // Chamber dispenser and connecting hopper line from PotionBrewer output
@@ -161,7 +167,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
             Assert.Equal(Minecraft.Blocks.Air, schematic[10, 24, 9].Identifier);
             Assert.Equal(Minecraft.Blocks.Air, schematic[10, 25, 9].Identifier);
             Assert.Equal(Minecraft.Blocks.DioriteWall, schematic[10, 24, 10].Identifier);
-            Assert.Equal(Minecraft.Blocks.Tnt, schematic[10, 28, 8].Identifier);
+            Assert.Equal(Minecraft.Blocks.Tnt, schematic[10, 29, 8].Identifier);
         }
         else
         {
@@ -193,11 +199,13 @@ public sealed class SlimeLaboratorySchematicCreatorTests
 
         var schematic = farm.Build();
 
-        Assert.Equal(26, schematic.Height);
+        Assert.Equal(27, schematic.Height);
         Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 18, 10].Identifier);
         Assert.Empty(schematic.GetItems(9, 18, 10));
         Assert.Equal(Minecraft.Blocks.Air, schematic[8, 18, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[6, 21, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[5, 22, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[13, 22, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Observer, schematic[9, 21, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 20, 11].Identifier);

@@ -72,7 +72,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int chamberHeight = PotionMode == SlimeLaboratoryPotionMode.PotionBrewer ? PotionBrewerHeight : DefaultChamberHeight;
         int chamberTopY = chamberBottomY + chamberHeight - 1;
         int sensorY = chamberTopY + 1;
-        int height = sensorY + 5;
+        int height = sensorY + 6;
 
         var builder = SchematicBuilder.Create(Width, height, Length, Rotation)
             .WithOffset(0, 0, 0)
@@ -99,14 +99,23 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
     private static void PlaceUpperQuartzPlatform(SchematicBuilder builder, int sensorY)
     {
-        builder.Fill(
-            CenterX - UpperPlatformHalfSize,
-            sensorY,
-            CenterZ - UpperPlatformHalfSize,
-            CenterX + UpperPlatformHalfSize,
-            sensorY,
-            CenterZ + UpperPlatformHalfSize,
-            Minecraft.Blocks.QuartzBlock);
+        int minX = CenterX - UpperPlatformHalfSize;
+        int maxX = CenterX + UpperPlatformHalfSize;
+        int minZ = CenterZ - UpperPlatformHalfSize;
+        int maxZ = CenterZ + UpperPlatformHalfSize;
+
+        builder.Fill(minX, sensorY, minZ, maxX, sensorY, maxZ, Minecraft.Blocks.QuartzBlock);
+
+        int wallMinX = minX - 1;
+        int wallMaxX = maxX + 1;
+        int wallMinZ = minZ - 1;
+        int wallMaxZ = maxZ + 1;
+        int wallTopY = sensorY + 1;
+
+        builder.Fill(wallMinX, sensorY, wallMinZ, wallMaxX, wallTopY, wallMinZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMinX, sensorY, wallMaxZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMinX, sensorY, wallMinZ, wallMinX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMaxX, sensorY, wallMinZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
     }
 
     private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
@@ -349,7 +358,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.CreateAtDropPosition(
             new TntDuperSchematicCreator { IncludeTriggerButton = true },
             tntDropX,
-            chamberTopY + 2,
+            chamberTopY + 3,
             tntDropZ);
     }
 
