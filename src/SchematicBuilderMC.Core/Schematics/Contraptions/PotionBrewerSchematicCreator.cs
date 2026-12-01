@@ -8,13 +8,14 @@ using SchematicBuilderMC.Schematics.Redstone.Internal;
 namespace SchematicBuilderMC.Schematics.Contraptions;
 
 /// <summary>
-/// Generates a compact 6x7x2 automatic 5-ingredient potion brewer contraption with a brewing stand,
-/// water-bottle dispenser with waterlogged trapdoor, 5 sequential ingredient droppers, comparator-gated
-/// hopper filter, fuel hopper, double-chest input, output barrel, and toggle lever.
+/// Generates a compact 7x7x2 automatic 5-ingredient potion brewer contraption with a brewing stand,
+/// water-bottle dispenser with waterlogged trapdoor and water-retaining side trapdoor, 5 sequential
+/// ingredient droppers, comparator-gated hopper filter, fuel hopper, double-chest input, output barrel,
+/// and toggle lever.
 /// </summary>
 public sealed class PotionBrewerSchematicCreator : SchematicCreator
 {
-    private const int CanonicalWidth = 6;
+    private const int CanonicalWidth = 7;
     private const int CanonicalHeight = 7;
     private const int CanonicalLength = 2;
     private const int DropperCount = 5;
@@ -67,13 +68,13 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     /// Optional initial fuel items (such as <see cref="Minecraft.Items.BlazePowder"/>) placed in the fuel hopper
     /// feeding the brewing stand (slots 0..4, counts 1..64).
     /// </summary>
-    public IReadOnlyList<ItemStack>? FuelItems { get; set; }
+    public IReadOnlyList<ItemStack>? FuelItems { get; set; } = [new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 0), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 1), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 2), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 3), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 4)];
 
     /// <summary>
     /// Optional initial items (such as <see cref="Minecraft.Items.GlassBottle"/>) placed in the bottle dispenser
     /// (slots 0..8, counts 1..64).
     /// </summary>
-    public IReadOnlyList<ItemStack>? BottleItems { get; set; }
+    public IReadOnlyList<ItemStack>? BottleItems { get; set; } = [new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 0), new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 1), new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 2)];
 
     /// <summary>
     /// Optional initial items placed directly inside the brewing stand (slots 0..4, counts 1..64).
@@ -186,6 +187,44 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     }
 
     /// <summary>
+    /// Populates the fuel hopper with <paramref name="stackCount"/> stacks of <paramref name="itemId"/>
+    /// (default <see cref="Minecraft.Items.BlazePowder"/>) with <paramref name="count"/> items per stack
+    /// and returns this creator instance.
+    /// </summary>
+    public PotionBrewerSchematicCreator WithFuel(
+        int stackCount = 5,
+        int count = 64,
+        string itemId = Minecraft.Items.BlazePowder)
+    {
+        if (stackCount is < 1 or > 5)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stackCount), stackCount, "Fuel hopper stack count must be between 1 and 5.");
+        }
+
+        FuelItems = itemId.ToItemStacks(stackCount, count);
+        return this;
+    }
+
+    /// <summary>
+    /// Populates the bottle dispenser with <paramref name="stackCount"/> stacks of <paramref name="itemId"/>
+    /// (default <see cref="Minecraft.Items.GlassBottle"/>) with <paramref name="count"/> items per stack
+    /// and returns this creator instance.
+    /// </summary>
+    public PotionBrewerSchematicCreator WithBottles(
+        int stackCount = 9,
+        int count = 64,
+        string itemId = Minecraft.Items.GlassBottle)
+    {
+        if (stackCount is < 1 or > 9)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stackCount), stackCount, "Bottle dispenser stack count must be between 1 and 9.");
+        }
+
+        BottleItems = itemId.ToItemStacks(stackCount, count);
+        return this;
+    }
+
+    /// <summary>
     /// Places the potion brewer into an existing <see cref="SchematicBuilder"/> starting at (startX, startY, startZ),
     /// extending its dimensions automatically if needed.
     /// </summary>
@@ -234,69 +273,69 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     private void PlaceStructureAndControl(SchematicBuilder builder)
     {
         // Base layer (y = 0)
-        builder.Fill(0, 0, 0, 5, 0, 0, CircuitBlock);
-        SetHopper(builder, 0, 0, 1, Direction.West);
-        builder.Fill(1, 0, 1, 3, 0, 1, CircuitBlock);
-        builder.SetLever(4, 0, 1, BlockFace.Wall, Direction.South, Powered);
-        builder.SetBlock(5, 0, 1, CircuitBlock);
+        builder.Fill(1, 0, 0, 6, 0, 0, CircuitBlock);
+        SetHopper(builder, 1, 0, 1, Direction.West);
+        builder.Fill(2, 0, 1, 4, 0, 1, CircuitBlock);
+        builder.SetLever(5, 0, 1, BlockFace.Wall, Direction.South, Powered);
+        builder.SetBlock(6, 0, 1, CircuitBlock);
 
         // Layer y = 1: output comparator/repeater bus and torch inverter
-        builder.SetComparator(1, 1, 0, Direction.West, subtractMode: false, powered: true);
-        builder.SetBlock(2, 1, 0, CircuitBlock);
-        builder.SetRepeater(3, 1, 0, Direction.West, delay: 4, locked: false, powered: true);
-        builder.SetBlock(4, 1, 0, CreateWire(north: "none", east: "side", south: "none", west: "side", power: 15));
-        builder.SetBlock(5, 1, 0, CircuitBlock);
-        builder.SetBlock(1, 1, 1, CircuitBlock);
-        builder.SetBlock(5, 1, 1, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.South).WithLit(false));
+        builder.SetComparator(2, 1, 0, Direction.West, subtractMode: false, powered: true);
+        builder.SetBlock(3, 1, 0, CircuitBlock);
+        builder.SetRepeater(4, 1, 0, Direction.West, delay: 4, locked: false, powered: true);
+        builder.SetBlock(5, 1, 0, CreateWire(north: "none", east: "side", south: "none", west: "side", power: 15));
+        builder.SetBlock(6, 1, 0, CircuitBlock);
+        builder.SetBlock(2, 1, 1, CircuitBlock);
+        builder.SetBlock(6, 1, 1, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.South).WithLit(false));
 
         // Layer y = 2: hopper lock repeater and torch tower
-        builder.SetBlock(1, 2, 0, CircuitBlock);
-        builder.SetRepeater(2, 2, 0, Direction.East, delay: 1, locked: false, powered: false);
-        builder.Fill(3, 2, 0, 4, 2, 0, CircuitBlock);
-        builder.SetBlock(5, 2, 0, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.North).WithLit(true));
-        builder.SetBlock(1, 2, 1, CircuitBlock);
-        builder.SetBlock(5, 2, 1, CircuitBlock);
+        builder.SetBlock(2, 2, 0, CircuitBlock);
+        builder.SetRepeater(3, 2, 0, Direction.East, delay: 1, locked: false, powered: false);
+        builder.Fill(4, 2, 0, 5, 2, 0, CircuitBlock);
+        builder.SetBlock(6, 2, 0, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.North).WithLit(true));
+        builder.SetBlock(2, 2, 1, CircuitBlock);
+        builder.SetBlock(6, 2, 1, CircuitBlock);
 
         // Layer y = 3: observer pulse triggers and wire bridge
-        builder.Fill(1, 3, 0, 2, 3, 0, CircuitBlock);
-        builder.SetBlock(3, 3, 0, CreateWire(north: "none", east: "side", south: "none", west: "up"));
-        builder.SetRepeater(4, 3, 0, Direction.West, delay: 1, locked: false, powered: false);
-        builder.SetBlock(5, 3, 0, CircuitBlock);
-        builder.SetBlock(1, 3, 1, CircuitBlock);
-        builder.SetBlock(2, 3, 1, Minecraft.Blocks.Observer.WithFacing(Direction.East).WithPowered(false));
-        SetHopper(builder, 3, 3, 1, Direction.East);
-        builder.SetBlock(4, 3, 1, Minecraft.Blocks.Observer.WithFacing(Direction.East).WithPowered(false));
-        builder.SetBlock(5, 3, 1, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.South).WithLit(false));
+        builder.Fill(2, 3, 0, 3, 3, 0, CircuitBlock);
+        builder.SetBlock(4, 3, 0, CreateWire(north: "none", east: "side", south: "none", west: "up"));
+        builder.SetRepeater(5, 3, 0, Direction.West, delay: 1, locked: false, powered: false);
+        builder.SetBlock(6, 3, 0, CircuitBlock);
+        builder.SetBlock(2, 3, 1, CircuitBlock);
+        builder.SetBlock(3, 3, 1, Minecraft.Blocks.Observer.WithFacing(Direction.East).WithPowered(false));
+        SetHopper(builder, 4, 3, 1, Direction.East);
+        builder.SetBlock(5, 3, 1, Minecraft.Blocks.Observer.WithFacing(Direction.East).WithPowered(false));
+        builder.SetBlock(6, 3, 1, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.South).WithLit(false));
 
         // Layer y = 4: ingredient filter comparator, top-half stair bridge, and top torch
-        builder.SetComparator(1, 4, 0, Direction.West, subtractMode: false, powered: true);
-        builder.SetBlock(2, 4, 0, CreateWire(north: "none", east: "side", south: "none", west: "side", power: 1));
-        builder.SetBlock(3, 4, 0, StairBlock.WithFacing(Direction.West).TopHalf().WithStairsShape(StairsShape.Straight).WithWaterlogged(false));
-        builder.SetBlock(5, 4, 0, Minecraft.Blocks.RedstoneTorch.WithLit(false));
-        builder.Fill(2, 4, 1, 3, 4, 1, CircuitBlock);
-        builder.SetRepeater(4, 4, 1, Direction.East, delay: 4, locked: false, powered: false);
-        builder.SetBlock(5, 4, 1, CircuitBlock);
+        builder.SetComparator(2, 4, 0, Direction.West, subtractMode: false, powered: true);
+        builder.SetBlock(3, 4, 0, CreateWire(north: "none", east: "side", south: "none", west: "side", power: 1));
+        builder.SetBlock(4, 4, 0, StairBlock.WithFacing(Direction.West).TopHalf().WithStairsShape(StairsShape.Straight).WithWaterlogged(false));
+        builder.SetBlock(6, 4, 0, Minecraft.Blocks.RedstoneTorch.WithLit(false));
+        builder.Fill(3, 4, 1, 4, 4, 1, CircuitBlock);
+        builder.SetRepeater(5, 4, 1, Direction.East, delay: 4, locked: false, powered: false);
+        builder.SetBlock(6, 4, 1, CircuitBlock);
     }
 
     private void PlaceBrewingAndOutput(SchematicBuilder builder)
     {
         // Output hopper chain & barrel (y = 1..2)
-        SetHopper(builder, 0, 1, 0, Direction.South);
-        builder.SetBlock(0, 1, 1, Minecraft.Blocks.Barrel.WithFacing(Direction.West).WithOpen(false));
-        builder.SetContainer(Minecraft.Blocks.Barrel, Minecraft.BlockEntities.Barrel, 0, 1, 1, CloneItems(OutputItems));
-        SetHopper(builder, 0, 2, 0, Direction.East);
+        SetHopper(builder, 1, 1, 0, Direction.South);
+        builder.SetBlock(1, 1, 1, Minecraft.Blocks.Barrel.WithFacing(Direction.West).WithOpen(false));
+        builder.SetContainer(Minecraft.Blocks.Barrel, Minecraft.BlockEntities.Barrel, 1, 1, 1, CloneItems(OutputItems));
+        SetHopper(builder, 1, 2, 0, Direction.East);
 
         // Brewing stand & fuel hopper (y = 3)
         builder.SetBlock(
-            0,
+            1,
             3,
             0,
             Minecraft.Blocks.BrewingStand
                 .WithProperty("has_bottle_0", "false")
                 .WithProperty("has_bottle_1", "false")
                 .WithProperty("has_bottle_2", "false"));
-        builder.SetContainer(Minecraft.Blocks.BrewingStand, Minecraft.BlockEntities.BrewingStand, 0, 3, 0, CloneItems(BrewingStandItems));
-        SetHopper(builder, 0, 3, 1, Direction.North, CloneItems(FuelItems));
+        builder.SetContainer(Minecraft.Blocks.BrewingStand, Minecraft.BlockEntities.BrewingStand, 1, 3, 0, CloneItems(BrewingStandItems));
+        SetHopper(builder, 1, 3, 1, Direction.North, CloneItems(FuelItems));
 
         // Top ingredient filter hopper (y = 4, z = 0) with 22-item comparator threshold filter
         ItemStack[] filterItems =
@@ -306,27 +345,28 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
             new ItemStack(FilterItemId, count: 1, slot: 3),
             new ItemStack(FilterItemId, count: 1, slot: 4)
         ];
-        SetHopper(builder, 0, 4, 0, Direction.Down, filterItems);
+        SetHopper(builder, 1, 4, 0, Direction.Down, filterItems);
 
-        // Waterlogged trapdoor & glass bottle dispenser (y = 4, z = 1)
-        builder.SetTrapdoor(0, 4, 1, TrapdoorBlock, Direction.North, bottom: true, open: true, powered: false, waterlogged: true);
-        builder.SetBlock(1, 4, 1, Minecraft.Blocks.Dispenser.WithFacing(Direction.West).WithProperty("triggered", "false"));
-        builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, 1, 4, 1, CloneItems(BottleItems));
+        // Water-retaining side trapdoor (0, 4, 1), waterlogged trapdoor (1, 4, 1), and glass bottle dispenser (2, 4, 1)
+        builder.SetTrapdoor(0, 4, 1, TrapdoorBlock, Direction.West, bottom: true, open: true, powered: false, waterlogged: false);
+        builder.SetTrapdoor(1, 4, 1, TrapdoorBlock, Direction.North, bottom: true, open: true, powered: false, waterlogged: true);
+        builder.SetBlock(2, 4, 1, Minecraft.Blocks.Dispenser.WithFacing(Direction.West).WithProperty("triggered", "false"));
+        builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, 2, 4, 1, CloneItems(BottleItems));
     }
 
     private void PlaceIngredientDistribution(SchematicBuilder builder)
     {
-        // Top input double chest at (0, 5, 0..1)
-        builder.SetDoubleChest(0, 5, 0, 0, 5, 1, Direction.West, CloneItems(InputItems));
+        // Top input double chest at (1, 5, 0..1)
+        builder.SetDoubleChest(1, 5, 0, 1, 5, 1, Direction.West, CloneItems(InputItems));
 
-        // 5 ingredient droppers (x = 1..5, y = 5, z = 0) and transport hoppers (x = 1..5, y = 5, z = 1)
+        // 5 ingredient droppers (x = 2..6, y = 5, z = 0) and transport hoppers (x = 2..6, y = 5, z = 1)
         IReadOnlyList<IReadOnlyList<ItemStack>?>? effectiveDropperItems =
             DropperItems ?? (string.IsNullOrWhiteSpace(Recipe) ? null : BuildIngredientInventories(ResolveRecipeIngredients()));
 
         BlockState southDropper = Minecraft.Blocks.Dropper.WithFacing(Direction.South).WithProperty("triggered", "false");
         for (int i = 0; i < DropperCount; i++)
         {
-            int x = i + 1;
+            int x = i + 2;
             IReadOnlyList<ItemStack>? items = effectiveDropperItems != null && i < effectiveDropperItems.Count ? effectiveDropperItems[i] : null;
             builder.SetBlock(x, 5, 0, southDropper);
             builder.SetContainer(Minecraft.Blocks.Dropper, Minecraft.BlockEntities.Dropper, x, 5, 0, CloneItems(items));
@@ -334,8 +374,8 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
             SetHopper(builder, x, 5, 1, Direction.West);
         }
 
-        // Top redstone dust bus above droppers 2..5 (x = 2..5, y = 6, z = 0)
-        builder.Fill(2, 6, 0, 5, 6, 0, CreateWire(north: "none", east: "side", south: "none", west: "side"));
+        // Top redstone dust bus above droppers 2..5 (x = 3..6, y = 6, z = 0)
+        builder.Fill(3, 6, 0, 6, 6, 0, CreateWire(north: "none", east: "side", south: "none", west: "side"));
     }
 
     private static void SetHopper(SchematicBuilder builder, int x, int y, int z, Direction facing, params ItemStack[] items)
@@ -462,13 +502,7 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
         {
             string ingredientId = ingredientIds[i];
             ArgumentException.ThrowIfNullOrWhiteSpace(ingredientId, nameof(ingredientIds));
-
-            var stacks = new ItemStack[9];
-            for (byte slot = 0; slot < 9; slot++)
-            {
-                stacks[slot] = new ItemStack(ingredientId, count: 64, slot: slot);
-            }
-            inventories[i] = stacks;
+            inventories[i] = ingredientId.ToItemStacks(stackCount: 9, count: 64);
         }
 
         return inventories;

@@ -437,4 +437,33 @@ public class ChestItemTests
         Assert.Equal("minecraft:golden_apple", leftItem.Id);
         Assert.Equal(16, leftItem.Count);
     }
+
+    [Fact]
+    public void ToItemStacks_FromItemIdAndItemStack_CreatesSequentialStacks()
+    {
+        ItemStack[] blazeStacks = Minecraft.Items.BlazePowder.ToItemStacks(stackCount: 4, count: 32);
+        Assert.Equal(4, blazeStacks.Length);
+        for (byte slot = 0; slot < 4; slot++)
+        {
+            Assert.Equal(Minecraft.Items.BlazePowder, blazeStacks[slot].Id);
+            Assert.Equal(32, blazeStacks[slot].Count);
+            Assert.Equal(slot, blazeStacks[slot].Slot);
+        }
+
+        var namedBottle = new ItemStack(Minecraft.Items.GlassBottle).WithDisplayName("Brew Bottle");
+        ItemStack[] bottleStacks = namedBottle.ToItemStacks(stackCount: 3, count: 16, startSlot: 2);
+        Assert.Equal(3, bottleStacks.Length);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(Minecraft.Items.GlassBottle, bottleStacks[i].Id);
+            Assert.Equal(16, bottleStacks[i].Count);
+            Assert.Equal((byte)(2 + i), bottleStacks[i].Slot);
+            Assert.Equal("Brew Bottle", bottleStacks[i].DisplayName);
+        }
+
+        Assert.Empty(Minecraft.Items.Paper.ToItemStacks(stackCount: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Minecraft.Items.Paper.ToItemStacks(stackCount: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Minecraft.Items.Paper.ToItemStacks(stackCount: 1, count: 65));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Minecraft.Items.Paper.ToItemStacks(stackCount: 10, count: 64, startSlot: 250));
+    }
 }
