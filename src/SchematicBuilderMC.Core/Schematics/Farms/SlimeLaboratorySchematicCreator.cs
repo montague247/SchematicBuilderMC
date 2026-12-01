@@ -108,8 +108,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int maxZ = CenterZ + UpperPlatformHalfSize;
 
         builder.Fill(minX, platformY, minZ, maxX, platformY, maxZ, Minecraft.Blocks.QuartzBlock);
-        var openFenceGate = Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true);
-        builder.SetBlock(CenterX, platformY, CenterZ, openFenceGate);
+        builder.SetBlock(CenterX, platformY, CenterZ, Minecraft.Blocks.Air);
 
         int wallMinX = minX - 1;
         int wallMaxX = maxX + 1;
@@ -122,8 +121,10 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.Fill(wallMinX, platformY, wallMinZ, wallMinX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
         builder.Fill(wallMaxX, platformY, wallMinZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
 
-        var waterSource = Minecraft.Blocks.Water.WithLevel(0);
         int waterY = platformY + 1;
+        builder.SetBlock(CenterX, waterY, CenterZ, Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true));
+
+        var waterSource = Minecraft.Blocks.Water.WithLevel(0);
         builder.SetBlock(minX, waterY, minZ, waterSource);
         builder.SetBlock(maxX, waterY, minZ, waterSource);
         builder.SetBlock(minX, waterY, maxZ, waterSource);

@@ -29,12 +29,13 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal("down", schematic[9, 0, 9].Properties["facing"]);
 
         // 7x7 quartz layer raised to y = 25 in PotionBrewer mode (1 block above PotionBrewer), surrounded by 3-high Quartz wall above floor (y = 25..28),
-        // water sources in the 4 corners at y = 26, and an open fence gate in the center (9, 25, 9), while observer stays at minimal y = 21
+        // water sources in the 4 corners at y = 26, and an open fence gate in the center at y = 26 above the center hole (9, 25, 9), while observer stays at minimal y = 21
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[6, 25, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[12, 25, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 25, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 25, 9].Identifier);
-        Assert.Equal("true", schematic[9, 25, 9].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 26, 9].Identifier);
+        Assert.Equal("true", schematic[9, 26, 9].Properties["open"]);
         Assert.Equal(Minecraft.Blocks.Water, schematic[6, 26, 6].Identifier);
         Assert.Equal("0", schematic[6, 26, 6].Properties["level"]);
         Assert.Equal(Minecraft.Blocks.Water, schematic[12, 26, 6].Identifier);
@@ -215,8 +216,9 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Empty(schematic.GetItems(9, 18, 10));
         Assert.Equal(Minecraft.Blocks.Air, schematic[8, 18, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[6, 22, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 22, 9].Identifier);
-        Assert.Equal("true", schematic[9, 22, 9].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 22, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 23, 9].Identifier);
+        Assert.Equal("true", schematic[9, 23, 9].Properties["open"]);
         Assert.Equal(Minecraft.Blocks.Water, schematic[6, 23, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.Water, schematic[12, 23, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[5, 25, 9].Identifier);
