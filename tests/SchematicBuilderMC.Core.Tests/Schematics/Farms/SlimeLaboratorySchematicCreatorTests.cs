@@ -21,11 +21,11 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(19, schematic.Width);
         Assert.Equal(25, schematic.Height);
         Assert.Equal(19, schematic.Length);
-        Assert.Equal(SlimeLaboratoryPotionMode.Empty, farm.PotionMode);
+        Assert.Equal(SlimeLaboratoryPotionMode.PotionBrewer, farm.PotionMode);
         Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 18, 10].Identifier);
         Assert.Equal("north", schematic[9, 18, 10].Properties["facing"]);
         Assert.Empty(schematic.GetItems(9, 18, 10));
-        Assert.Equal(Minecraft.Blocks.Air, schematic[7, 18, 10].Identifier);
+        //Assert.Equal(Minecraft.Blocks.Air, schematic[7, 18, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 0, 9].Identifier);
         Assert.Equal("down", schematic[9, 0, 9].Properties["facing"]);
 

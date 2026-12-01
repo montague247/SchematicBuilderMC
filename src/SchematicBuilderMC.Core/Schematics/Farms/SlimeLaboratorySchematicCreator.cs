@@ -41,7 +41,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     /// Controls whether the killing-chamber dispenser starts empty, pre-filled with Splash Potions of Oozing,
     /// or connected to an automatic <see cref="PotionBrewerSchematicCreator"/> (default <see cref="SlimeLaboratoryPotionMode.Empty"/>).
     /// </summary>
-    public SlimeLaboratoryPotionMode PotionMode { get; set; } = SlimeLaboratoryPotionMode.Empty;
+    public SlimeLaboratoryPotionMode PotionMode { get; set; } = SlimeLaboratoryPotionMode.PotionBrewer;
 
     /// <summary>
     /// Configures <see cref="PotionMode"/> and returns this creator instance.
