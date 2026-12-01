@@ -25,7 +25,8 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     private const int CenterZ = CenterX;
     private const int DispenserSlotCount = 9;
     private const int UpperPlatformHalfSize = 3; // 7x7 square around (CenterX, CenterZ)
-    private const int DefaultChamberHeight = 3;
+    private const int CobwebChamberHeight = 3;
+    private const int DefaultChamberHeight = CobwebChamberHeight + 1; // Clears minimal observer/tripwire layer beneath the watered platform
     private const int PotionBrewerHeight = 7;
     private const int PotionBrewerStartX = 1;
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
@@ -69,10 +70,12 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
         int topLayerY = CylinderHeight + 1;
         int chamberBottomY = topLayerY + 1;
+        int observerY = chamberBottomY + CobwebChamberHeight;
+        int cobwebTopY = observerY - 1;
         int chamberHeight = PotionMode == SlimeLaboratoryPotionMode.PotionBrewer ? PotionBrewerHeight : DefaultChamberHeight;
         int chamberTopY = chamberBottomY + chamberHeight - 1;
-        int sensorY = chamberTopY + 1;
-        int height = sensorY + 6;
+        int platformY = chamberTopY + 1;
+        int height = platformY + 8;
 
         var builder = SchematicBuilder.Create(Width, height, Length, Rotation)
             .WithOffset(0, 0, 0)
@@ -81,10 +84,10 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             .WithDescription("A slime laboratory schematic to produce slimes");
 
         PlaceBaseAndCylinder(builder, topLayerY);
-        PlaceKillingChamber(builder, topLayerY, chamberBottomY, chamberTopY);
-        PlaceUpperQuartzPlatform(builder, sensorY);
+        PlaceKillingChamber(builder, topLayerY, chamberBottomY, cobwebTopY, chamberTopY);
+        PlaceUpperQuartzPlatform(builder, platformY);
         PlaceDispenserAndPotionSupply(builder, chamberBottomY);
-        PlaceSilverfishTimerCircuit(builder, chamberBottomY, sensorY);
+        PlaceSilverfishTimerCircuit(builder, chamberBottomY, observerY);
 
         if (LaboratoryType == SlimeLaboratoryType.Tnt)
         {
@@ -97,25 +100,34 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         return builder;
     }
 
-    private static void PlaceUpperQuartzPlatform(SchematicBuilder builder, int sensorY)
+    private static void PlaceUpperQuartzPlatform(SchematicBuilder builder, int platformY)
     {
         int minX = CenterX - UpperPlatformHalfSize;
         int maxX = CenterX + UpperPlatformHalfSize;
         int minZ = CenterZ - UpperPlatformHalfSize;
         int maxZ = CenterZ + UpperPlatformHalfSize;
 
-        builder.Fill(minX, sensorY, minZ, maxX, sensorY, maxZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(minX, platformY, minZ, maxX, platformY, maxZ, Minecraft.Blocks.QuartzBlock);
+        var openFenceGate = Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true);
+        builder.SetBlock(CenterX, platformY, CenterZ, openFenceGate);
 
         int wallMinX = minX - 1;
         int wallMaxX = maxX + 1;
         int wallMinZ = minZ - 1;
         int wallMaxZ = maxZ + 1;
-        int wallTopY = sensorY + 1;
+        int wallTopY = platformY + 3;
 
-        builder.Fill(wallMinX, sensorY, wallMinZ, wallMaxX, wallTopY, wallMinZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(wallMinX, sensorY, wallMaxZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(wallMinX, sensorY, wallMinZ, wallMinX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(wallMaxX, sensorY, wallMinZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMinX, platformY, wallMinZ, wallMaxX, wallTopY, wallMinZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMinX, platformY, wallMaxZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMinX, platformY, wallMinZ, wallMinX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(wallMaxX, platformY, wallMinZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
+
+        var waterSource = Minecraft.Blocks.Water.WithLevel(0);
+        int waterY = platformY + 1;
+        builder.SetBlock(minX, waterY, minZ, waterSource);
+        builder.SetBlock(maxX, waterY, minZ, waterSource);
+        builder.SetBlock(minX, waterY, maxZ, waterSource);
+        builder.SetBlock(maxX, waterY, maxZ, waterSource);
     }
 
     private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
@@ -142,9 +154,9 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetCircle(CenterX, topLayerY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
     }
 
-    private static void PlaceKillingChamber(SchematicBuilder builder, int topLayerY, int chamberBottomY, int chamberTopY)
+    private static void PlaceKillingChamber(SchematicBuilder builder, int topLayerY, int chamberBottomY, int cobwebTopY, int chamberTopY)
     {
-        builder.Fill(CenterX, topLayerY, CenterZ, CenterX, chamberTopY, CenterZ, Minecraft.Blocks.Cobweb);
+        builder.Fill(CenterX, topLayerY, CenterZ, CenterX, cobwebTopY, CenterZ, Minecraft.Blocks.Cobweb);
 
         foreach (var (dx, dz) in ChamberWallOffsets)
         {
@@ -197,18 +209,18 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     }
 
     /// <summary>
-    /// Places a tripwire + north-facing observer above the top cobweb, two RS-NOR latches, and a one-shot
-    /// Etho hopper clock on the upper quartz deck so passing silverfish start a single timer cycle that
-    /// fires the dispenser upon completion and ignores further triggers until finished.
+    /// Places a tripwire + north-facing observer at the minimal height above the cobwebs, two RS-NOR latches,
+    /// and a one-shot Etho hopper clock on the upper quartz deck so passing silverfish start a single timer cycle
+    /// that fires the dispenser upon completion and ignores further triggers until finished.
     /// </summary>
-    private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y, int sensorY)
+    private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y, int observerY)
     {
         int timerItemCount = GetTimerItemCount();
 
         // Silverfish detector: pass-through tripwire above top cobweb + observer looking north at it
         builder.SetBlock(
             CenterX,
-            sensorY,
+            observerY,
             CenterZ,
             Minecraft.Blocks.Tripwire
                 .WithProperty("attached", "false")
@@ -218,25 +230,19 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 .WithProperty("east", "false")
                 .WithProperty("south", "false")
                 .WithProperty("west", "false"));
-        CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, sensorY, CenterZ + 1), Direction.North);
+        CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, observerY, CenterZ + 1), Direction.North);
+        builder.SetBlock(CenterX, observerY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
 
-        // Signal bridge underneath the 7x7 quartz platform down to Latch1 SET (17, y, 10)
-        // Observer (9, sensorY, 10) strongly powers QuartzBlock (9, sensorY, 11), which powers the wire directly below it.
+        // Signal bridge underneath the observer block (9, observerY, 11) -> (9..16, 20, 11) -> Latch1 SET (17, y, 10)
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
-        int bridgeStartY = sensorY - 1;
-        int targetBridgeY = y + 1;
-        int dropSteps = bridgeStartY - targetBridgeY;
-        int dropStartX = 17 - dropSteps + 1;
-
-        for (int x = CenterX; x <= 17; x++)
+        for (int x = CenterX; x <= 16; x++)
         {
-            int wireY = x < dropStartX ? bridgeStartY : bridgeStartY - (x - dropStartX + 1);
-            builder.SetBlock(x, wireY - 1, CenterZ + 2, topSlab);
-            BlockState wireState = x == 17
-                ? CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true)
-                : CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true);
-            builder.SetBlock(x, wireY, CenterZ + 2, wireState);
+            builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
+            builder.SetBlock(x, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         }
+
+        builder.SetBlock(17, y, CenterZ + 2, topSlab);
+        builder.SetBlock(17, y + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
 
         // Latch1 (X = 14..17, Z = 9..10): ignores re-triggers while running and unlocks Hopper A when set
         PlaceRsNorLatch(
@@ -350,7 +356,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int tntDropZ = CenterZ;
 
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ, Minecraft.Blocks.Air);
-        builder.SetBlock(tntDropX, chamberTopY + 1, tntDropZ, Minecraft.Blocks.Air);
+        builder.SetBlock(tntDropX, chamberTopY + 1, tntDropZ, Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true));
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ + 1, Minecraft.Blocks.DioriteWall);
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ - 1, Minecraft.Blocks.DioriteWall);
         builder.SetBlock(tntDropX + 1, chamberTopY, tntDropZ, Minecraft.Blocks.DioriteWall);
@@ -358,7 +364,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.CreateAtDropPosition(
             new TntDuperSchematicCreator { IncludeTriggerButton = true },
             tntDropX,
-            chamberTopY + 3,
+            chamberTopY + 5,
             tntDropZ);
     }
 
