@@ -209,18 +209,10 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 .WithProperty("west", "false"));
         CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, sensorY, CenterZ + 1), Direction.North);
 
-        // Elevated signal bridge over the 7x7 quartz layer (x = 9..12 at y = 22) down to Latch1 SET (17, 18, 10)
+        // Signal bridge underneath the 7x7 quartz platform (y = 20 along x = 9..16) down to Latch1 SET (17, 18, 10)
+        // Observer (9, 21, 10) strongly powers QuartzBlock (9, 21, 11), which powers the y = 20 wire directly below it.
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
-        builder.SetBlock(CenterX, sensorY + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: false, west: false));
-        for (int x = 10; x <= 12; x++)
-        {
-            builder.SetBlock(x, sensorY + 1, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        }
-
-        builder.SetBlock(13, y + 2, CenterZ + 2, topSlab);
-        builder.SetBlock(13, sensorY, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-
-        for (int x = 14; x <= 16; x++)
+        for (int x = CenterX; x <= 16; x++)
         {
             builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
             builder.SetBlock(x, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));

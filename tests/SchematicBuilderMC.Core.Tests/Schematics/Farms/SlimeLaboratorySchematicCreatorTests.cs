@@ -29,14 +29,18 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 0, 9].Identifier);
         Assert.Equal("down", schematic[9, 0, 9].Properties["facing"]);
 
-        // 7x7 quartz layer at observer level (y = 21, x = 6..12, z = 6..12) around center hole
+        // 7x7 quartz layer at observer level (y = 21, x = 6..12, z = 6..12) around center hole, with redstone routed underneath at y = 20
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[6, 21, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[12, 21, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 21, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[10, 21, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[5, 21, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[13, 21, 9].Identifier);
-        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 22, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 22, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[12, 22, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 20, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[12, 20, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 19, 11].Identifier);
 
         // Silverfish tripwire + observer above top cobweb (9, 20, 9), 15s hopper clock (19 items), and dispenser trigger repeater
         Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
