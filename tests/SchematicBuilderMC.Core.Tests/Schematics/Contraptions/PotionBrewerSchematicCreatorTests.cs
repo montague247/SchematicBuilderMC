@@ -68,6 +68,7 @@ public sealed class PotionBrewerSchematicCreatorTests
 
         // 1 brewing stand + 1 barrel + 1 dispenser + 2 chest halves + 5 droppers + 11 hoppers = 21 block entities
         Assert.Equal(21, schematic.BlockEntities.Count);
+        //Assert.Empty(schematic.Entities);
 
         string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, "PotionBrewer.schem");
         SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
@@ -185,6 +186,7 @@ public sealed class PotionBrewerSchematicCreatorTests
         Assert.All(schematic.GetItems(6, 6, 2), item => Assert.Equal(Minecraft.Items.Redstone, item.Id));
         Assert.Empty(schematic.GetItems(7, 6, 2));
         Assert.Empty(schematic.GetItems(8, 6, 2));
+        Assert.Empty(schematic.Entities);
     }
 
     [Fact]
@@ -252,6 +254,21 @@ public sealed class PotionBrewerSchematicCreatorTests
         Assert.Empty(schematic.GetItems(5, 5, 0));
         Assert.Empty(schematic.GetItems(6, 5, 0));
         Assert.Contains("minecraft:brewing/potion_infested_gunpowder", schematic.Metadata.Description);
+
+        Assert.Equal(3, schematic.Entities.Count);
+        string[] expected = [Minecraft.Items.NetherWart, Minecraft.Items.Stone, Minecraft.Items.Gunpowder];
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Entity frame = schematic.Entities[i];
+            Assert.True(frame.IsItemFrame);
+            Assert.Equal(i + 2.5, frame.X, precision: 5);
+            Assert.Equal(6.03125, frame.Y, precision: 5);
+            Assert.Equal(1.5, frame.Z, precision: 5);
+            var (frameFacing, item, _, _, _, _) = frame.GetItemFrameData();
+            Assert.Equal(Direction.Up, frameFacing);
+            Assert.NotNull(item);
+            Assert.Equal(expected[i], item.Id);
+        }
     }
 
     [Fact]
@@ -277,6 +294,16 @@ public sealed class PotionBrewerSchematicCreatorTests
         Assert.All(schematic.GetItems(4, 5, 0), item => Assert.Equal(Minecraft.Items.FermentedSpiderEye, item.Id));
         Assert.All(schematic.GetItems(5, 5, 0), item => Assert.Equal(Minecraft.Items.GlowstoneDust, item.Id));
         Assert.All(schematic.GetItems(6, 5, 0), item => Assert.Equal(Minecraft.Items.Gunpowder, item.Id));
+        Assert.Equal(5, schematic.Entities.Count);
+        Assert.Equal(
+            [
+                Minecraft.Items.NetherWart,
+                Minecraft.Items.GlisteringMelonSlice,
+                Minecraft.Items.FermentedSpiderEye,
+                Minecraft.Items.GlowstoneDust,
+                Minecraft.Items.Gunpowder
+            ],
+            schematic.Entities.Select(e => e.GetItemFrameData().Item!.Id));
     }
 
     [Fact]
@@ -337,5 +364,45 @@ public sealed class PotionBrewerSchematicCreatorTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => new PotionBrewerSchematicCreator().WithFuel(stackCount: 6));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PotionBrewerSchematicCreator().WithBottles(stackCount: 10));
+    }
+
+    [Theory]
+    [InlineData(Direction.West, 2.5, 1.5)]
+    [InlineData(Direction.North, 0.5, 2.5)]
+    [InlineData(Direction.East, 4.5, 0.5)]
+    [InlineData(Direction.South, 1.5, 4.5)]
+    public void Build_WithRecipeAndAllFacings_RotatesTopHopperItemFramesAndRoundTripsSponge(
+        Direction brewerFacing,
+        double expectedFirstX,
+        double expectedFirstZ)
+    {
+        var schematic = new PotionBrewerSchematicCreator
+        {
+            Facing = brewerFacing,
+            Recipe = "long_weakness"
+        }.Build();
+
+        Assert.Equal(2, schematic.Entities.Count);
+        var first = schematic.Entities[0];
+        Assert.Equal(expectedFirstX, first.X, precision: 5);
+        Assert.Equal(6.03125, first.Y, precision: 5);
+        Assert.Equal(expectedFirstZ, first.Z, precision: 5);
+        Assert.Equal(Direction.Up, first.GetItemFrameData().Facing);
+        Assert.Equal(Minecraft.Items.FermentedSpiderEye, first.GetItemFrameData().Item!.Id);
+        Assert.Equal(Minecraft.Items.Redstone, schematic.Entities[1].GetItemFrameData().Item!.Id);
+
+        byte[] bytes = SchematicFile.WriteToBytes(schematic, SchematicFormat.SpongeV2);
+        var loaded = SchematicFile.Read(bytes, SchematicFormat.SpongeV2);
+        Assert.Equal(2, loaded.Entities.Count);
+        Assert.Equal(Direction.Up, loaded.Entities[0].GetItemFrameData().Facing);
+        Assert.Equal(Minecraft.Items.FermentedSpiderEye, loaded.Entities[0].GetItemFrameData().Item!.Id);
+
+        var withoutFrames = new PotionBrewerSchematicCreator
+        {
+            Facing = brewerFacing,
+            Recipe = "long_weakness",
+            IncludeItemFrames = false
+        }.Build();
+        Assert.Empty(withoutFrames.Entities);
     }
 }

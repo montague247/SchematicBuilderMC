@@ -68,13 +68,13 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     /// Optional initial fuel items (such as <see cref="Minecraft.Items.BlazePowder"/>) placed in the fuel hopper
     /// feeding the brewing stand (slots 0..4, counts 1..64).
     /// </summary>
-    public IReadOnlyList<ItemStack>? FuelItems { get; set; } = [new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 0), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 1), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 2), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 3), new ItemStack(Minecraft.Items.BlazePowder, count: 64, slot: 4)];
+    public IReadOnlyList<ItemStack>? FuelItems { get; set; } = Minecraft.Items.BlazePowder.ToItemStacks(5);
 
     /// <summary>
     /// Optional initial items (such as <see cref="Minecraft.Items.GlassBottle"/>) placed in the bottle dispenser
     /// (slots 0..8, counts 1..64).
     /// </summary>
-    public IReadOnlyList<ItemStack>? BottleItems { get; set; } = [new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 0), new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 1), new ItemStack(Minecraft.Items.GlassBottle, count: 64, slot: 2)];
+    public IReadOnlyList<ItemStack>? BottleItems { get; set; } = Minecraft.Items.GlassBottle.ToItemStacks(9);
 
     /// <summary>
     /// Optional initial items placed directly inside the brewing stand (slots 0..4, counts 1..64).
@@ -87,7 +87,7 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     /// (e.g. <see cref="Minecraft.Recipes.Ids.BrewingPotionInfestedGunpowder"/>) or a target potion identifier
     /// (e.g. <c>minecraft:infested</c> or <c>long_weakness</c>).
     /// </summary>
-    public string? Recipe { get; set; }
+    public string? Recipe { get; set; } = "infested";
 
     /// <summary>
     /// Optional target potion container item identifier used when resolving <see cref="Recipe"/>
@@ -95,12 +95,18 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     /// <see cref="Minecraft.Items.LingeringPotion"/>). Defaults to <see cref="Minecraft.Items.Potion"/> when
     /// <see cref="Recipe"/> is specified as a potion effect identifier.
     /// </summary>
-    public string? PotionItemId { get; set; }
+    public string? PotionItemId { get; set; } = Minecraft.Items.SplashPotion;
 
     /// <summary>
     /// Optional recipe registry used to resolve <see cref="Recipe"/>. Defaults to <see cref="Registries.RecipeRegistry.Default"/>.
     /// </summary>
     public RecipeRegistry? RecipeRegistry { get; set; }
+
+    /// <summary>
+    /// When <c>true</c> (default) and <see cref="Recipe"/> is specified, places item frames displaying each
+    /// resolved ingredient on top of the corresponding top hoppers.
+    /// </summary>
+    public bool IncludeItemFrames { get; set; } = true;
 
     /// <summary>
     /// Optional per-dropper inventories for the 5 ingredient droppers (at most 5 entries; each dropper accepts slots 0..8, counts 1..64).
@@ -360,8 +366,9 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
         builder.SetDoubleChest(1, 5, 0, 1, 5, 1, Direction.West, CloneItems(InputItems));
 
         // 5 ingredient droppers (x = 2..6, y = 5, z = 0) and transport hoppers (x = 2..6, y = 5, z = 1)
+        IReadOnlyList<string>? recipeIngredients = string.IsNullOrWhiteSpace(Recipe) ? null : ResolveRecipeIngredients();
         IReadOnlyList<IReadOnlyList<ItemStack>?>? effectiveDropperItems =
-            DropperItems ?? (string.IsNullOrWhiteSpace(Recipe) ? null : BuildIngredientInventories(ResolveRecipeIngredients()));
+            DropperItems ?? (recipeIngredients != null ? BuildIngredientInventories(recipeIngredients) : null);
 
         BlockState southDropper = Minecraft.Blocks.Dropper.WithFacing(Direction.South).WithProperty("triggered", "false");
         for (int i = 0; i < DropperCount; i++)
@@ -372,6 +379,20 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
             builder.SetContainer(Minecraft.Blocks.Dropper, Minecraft.BlockEntities.Dropper, x, 5, 0, CloneItems(items));
 
             SetHopper(builder, x, 5, 1, Direction.West);
+        }
+
+        if (recipeIngredients != null && IncludeItemFrames)
+        {
+            for (int i = 0; i < recipeIngredients.Count; i++)
+            {
+                int x = i + 2;
+                builder.AddItemFrame(
+                    x + 0.5,
+                    6.03125,
+                    1.5,
+                    Direction.Up,
+                    new ItemStack(recipeIngredients[i]));
+            }
         }
 
         // Top redstone dust bus above droppers 2..5 (x = 3..6, y = 6, z = 0)
