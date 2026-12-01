@@ -24,6 +24,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     private const int CenterX = BaseWidth + Radius;
     private const int CenterZ = CenterX;
     private const int DispenserSlotCount = 9;
+    private const int UpperPlatformHalfSize = 3; // 7x7 square around (CenterX, CenterZ)
     private const int PotionBrewerStartX = 1;
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
 
@@ -64,10 +65,11 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     {
         ValidateConfiguration();
 
-        int height = CylinderHeight + 9;
+        int height = CylinderHeight + 10;
         int topLayerY = CylinderHeight + 1;
         int chamberBottomY = topLayerY + 1;
         int chamberTopY = chamberBottomY + 2;
+        int sensorY = chamberTopY + 1;
 
         var builder = SchematicBuilder.Create(Width, height, Length, Rotation)
             .WithOffset(0, 0, 0)
@@ -77,6 +79,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
         PlaceBaseAndCylinder(builder, topLayerY);
         PlaceKillingChamber(builder, topLayerY, chamberBottomY, chamberTopY);
+        PlaceUpperQuartzPlatform(builder, sensorY);
         PlaceDispenserAndPotionSupply(builder, chamberBottomY);
         PlaceSilverfishTimerCircuit(builder, chamberBottomY);
 
@@ -89,6 +92,18 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, 0, CenterZ, Minecraft.Blocks.Hopper.FacingDown());
 
         return builder;
+    }
+
+    private static void PlaceUpperQuartzPlatform(SchematicBuilder builder, int sensorY)
+    {
+        builder.Fill(
+            CenterX - UpperPlatformHalfSize,
+            sensorY,
+            CenterZ - UpperPlatformHalfSize,
+            CenterX + UpperPlatformHalfSize,
+            sensorY,
+            CenterZ + UpperPlatformHalfSize,
+            Minecraft.Blocks.QuartzBlock);
     }
 
     private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
@@ -194,12 +209,18 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 .WithProperty("west", "false"));
         CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, sensorY, CenterZ + 1), Direction.North);
 
-        // Elevated signal bridge from observer (9, 21, 11) down to Latch1 SET (17, 18, 10) using top slabs to isolate y = 18 lines below
+        // Elevated signal bridge over the 7x7 quartz layer (x = 9..12 at y = 22) down to Latch1 SET (17, 18, 10)
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
-        builder.SetBlock(CenterX, y + 2, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(CenterX, sensorY, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        builder.SetBlock(CenterX, sensorY + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: false, west: false));
+        for (int x = 10; x <= 12; x++)
+        {
+            builder.SetBlock(x, sensorY + 1, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        }
 
-        for (int x = 10; x <= 16; x++)
+        builder.SetBlock(13, y + 2, CenterZ + 2, topSlab);
+        builder.SetBlock(13, sensorY, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+
+        for (int x = 14; x <= 16; x++)
         {
             builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
             builder.SetBlock(x, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
@@ -320,6 +341,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int tntDropZ = CenterZ;
 
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ, Minecraft.Blocks.Air);
+        builder.SetBlock(tntDropX, chamberTopY + 1, tntDropZ, Minecraft.Blocks.Air);
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ + 1, Minecraft.Blocks.DioriteWall);
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ - 1, Minecraft.Blocks.DioriteWall);
         builder.SetBlock(tntDropX + 1, chamberTopY, tntDropZ, Minecraft.Blocks.DioriteWall);
@@ -327,7 +349,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.CreateAtDropPosition(
             new TntDuperSchematicCreator { IncludeTriggerButton = true },
             tntDropX,
-            chamberTopY + 1,
+            chamberTopY + 2,
             tntDropZ);
     }
 
