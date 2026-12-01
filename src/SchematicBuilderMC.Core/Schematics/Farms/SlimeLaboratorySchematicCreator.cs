@@ -25,6 +25,8 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     private const int CenterZ = CenterX;
     private const int DispenserSlotCount = 9;
     private const int UpperPlatformHalfSize = 3; // 7x7 square around (CenterX, CenterZ)
+    private const int DefaultChamberHeight = 3;
+    private const int PotionBrewerHeight = 7;
     private const int PotionBrewerStartX = 1;
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
 
@@ -65,11 +67,12 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     {
         ValidateConfiguration();
 
-        int height = CylinderHeight + 10;
         int topLayerY = CylinderHeight + 1;
         int chamberBottomY = topLayerY + 1;
-        int chamberTopY = chamberBottomY + 2;
+        int chamberHeight = PotionMode == SlimeLaboratoryPotionMode.PotionBrewer ? PotionBrewerHeight : DefaultChamberHeight;
+        int chamberTopY = chamberBottomY + chamberHeight - 1;
         int sensorY = chamberTopY + 1;
+        int height = sensorY + 5;
 
         var builder = SchematicBuilder.Create(Width, height, Length, Rotation)
             .WithOffset(0, 0, 0)
@@ -81,7 +84,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         PlaceKillingChamber(builder, topLayerY, chamberBottomY, chamberTopY);
         PlaceUpperQuartzPlatform(builder, sensorY);
         PlaceDispenserAndPotionSupply(builder, chamberBottomY);
-        PlaceSilverfishTimerCircuit(builder, chamberBottomY);
+        PlaceSilverfishTimerCircuit(builder, chamberBottomY, sensorY);
 
         if (LaboratoryType == SlimeLaboratoryType.Tnt)
         {
@@ -189,9 +192,8 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     /// Etho hopper clock on the upper quartz deck so passing silverfish start a single timer cycle that
     /// fires the dispenser upon completion and ignores further triggers until finished.
     /// </summary>
-    private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y)
+    private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y, int sensorY)
     {
-        int sensorY = y + 3; // y = 21: immediately above top cobweb (9, 20, 9)
         int timerItemCount = GetTimerItemCount();
 
         // Silverfish detector: pass-through tripwire above top cobweb + observer looking north at it
@@ -209,17 +211,23 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 .WithProperty("west", "false"));
         CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, sensorY, CenterZ + 1), Direction.North);
 
-        // Signal bridge underneath the 7x7 quartz platform (y = 20 along x = 9..16) down to Latch1 SET (17, 18, 10)
-        // Observer (9, 21, 10) strongly powers QuartzBlock (9, 21, 11), which powers the y = 20 wire directly below it.
+        // Signal bridge underneath the 7x7 quartz platform down to Latch1 SET (17, y, 10)
+        // Observer (9, sensorY, 10) strongly powers QuartzBlock (9, sensorY, 11), which powers the wire directly below it.
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
-        for (int x = CenterX; x <= 16; x++)
-        {
-            builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
-            builder.SetBlock(x, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        }
+        int bridgeStartY = sensorY - 1;
+        int targetBridgeY = y + 1;
+        int dropSteps = bridgeStartY - targetBridgeY;
+        int dropStartX = 17 - dropSteps + 1;
 
-        builder.SetBlock(17, y, CenterZ + 2, topSlab);
-        builder.SetBlock(17, y + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        for (int x = CenterX; x <= 17; x++)
+        {
+            int wireY = x < dropStartX ? bridgeStartY : bridgeStartY - (x - dropStartX + 1);
+            builder.SetBlock(x, wireY - 1, CenterZ + 2, topSlab);
+            BlockState wireState = x == 17
+                ? CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true)
+                : CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true);
+            builder.SetBlock(x, wireY, CenterZ + 2, wireState);
+        }
 
         // Latch1 (X = 14..17, Z = 9..10): ignores re-triggers while running and unlocks Hopper A when set
         PlaceRsNorLatch(
