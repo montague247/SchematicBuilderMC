@@ -1,132 +1,207 @@
+using Charon;
+using fNbt;
 using SchematicBuilderMC.Builder;
 using SchematicBuilderMC.Enums;
 using SchematicBuilderMC.Extensions;
 using SchematicBuilderMC.Models;
 using SchematicBuilderMC.Registries;
 using SchematicBuilderMC.Schematics.Contraptions;
-using Charon;
 
 namespace SchematicBuilderMC.Schematics.Farms;
 
+/// <summary>
+/// Builds a silverfish-and-oozing slime laboratory farm with either a TNT duper or magma killing floor
+/// and configurable Splash Potion of Oozing supply for the chamber dispenser.
+/// </summary>
 public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 {
-    const int Radius = 7;
-    const int BaseWidth = 2;
-    const int Width = (BaseWidth + Radius) * 2 + 1;
-    const int Length = Width;
-    const int CenterX = BaseWidth + Radius;
-    const int CenterZ = CenterX;
+    private const int Radius = 7;
+    private const int BaseWidth = 2;
+    private const int Width = (BaseWidth + Radius) * 2 + 1;
+    private const int Length = Width;
+    private const int CenterX = BaseWidth + Radius;
+    private const int CenterZ = CenterX;
+    private const int DispenserSlotCount = 9;
+    private const int PotionBrewerStartX = 1;
+    private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
 
+    private static readonly (int Dx, int Dz)[] ChamberWallOffsets = [(1, 0), (-1, 0), (0, -1), (0, 1)];
+
+    /// <summary>
+    /// Killing mechanism used for spawned slimes (default <see cref="SlimeLaboratoryType.Tnt"/>).
+    /// </summary>
     public SlimeLaboratoryType LaboratoryType { get; set; } = SlimeLaboratoryType.Tnt;
 
+    /// <summary>
+    /// Height of the glass slime-spawning cylinder in blocks (default <c>16</c>, minimum <c>4</c>).
+    /// </summary>
     public int CylinderHeight { get; set; } = 16;
+
+    /// <summary>
+    /// Controls whether the killing-chamber dispenser starts empty, pre-filled with Splash Potions of Oozing,
+    /// or connected to an automatic <see cref="PotionBrewerSchematicCreator"/> (default <see cref="SlimeLaboratoryPotionMode.Empty"/>).
+    /// </summary>
+    public SlimeLaboratoryPotionMode PotionMode { get; set; } = SlimeLaboratoryPotionMode.Empty;
+
+    /// <summary>
+    /// Configures <see cref="PotionMode"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithPotionMode(SlimeLaboratoryPotionMode potionMode)
+    {
+        PotionMode = potionMode;
+        return this;
+    }
 
     public override SchematicBuilder Create()
     {
-        int Height = CylinderHeight + 9;
+        ValidateConfiguration();
 
-        var builder = SchematicBuilder.Create(Width, Height, Length, Rotation)
-                .WithOffset(0, 0, 0)
-                .WithName($"Slime Laboratory with {LaboratoryType.Value()}")
-                .WithAuthor("Dirk Helbig")
-                .WithDescription("A slime laboratory schematic to produce slimes");
+        int height = CylinderHeight + 9;
+        int topLayerY = CylinderHeight + 1;
+        int chamberBottomY = topLayerY + 1;
+        int chamberTopY = chamberBottomY + 2;
 
-        var levelY = 0;
+        var builder = SchematicBuilder.Create(Width, height, Length, Rotation)
+            .WithOffset(0, 0, 0)
+            .WithName($"Slime Laboratory with {LaboratoryType.Value()}")
+            .WithAuthor("Dirk Helbig")
+            .WithDescription("A slime laboratory schematic to produce slimes");
 
-        // set base layer
-        builder.SetCircle(CenterX, levelY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
+        PlaceBaseAndCylinder(builder, topLayerY);
+        PlaceKillingChamber(builder, topLayerY, chamberBottomY, chamberTopY);
+        PlaceDispenserAndPotionSupply(builder, chamberBottomY);
 
-        levelY++;
-
-        // gradient for the cylinder (from bottom to top)
-        var gradient = new BlockGradient(
-            [Minecraft.Blocks.LimeStainedGlass, Minecraft.Blocks.GreenStainedGlass],
-            GradientTransition.Fuzzy, [35], true, 42);
-
-        // cylinder for slimes to spawn in
-        builder.SetCylinder(CenterX, levelY, CenterZ, Radius, CylinderHeight, gradient, filled: false);
-        builder.SetCylinderWater(CenterX, levelY, CenterZ, Radius);
-        builder.SetCylinderBase(CenterX, levelY, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
-        builder.SetCylinderTop(CenterX, levelY + CylinderHeight - 2, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
-
-        levelY += CylinderHeight;
-
-        // set top layer
-        builder.SetCircle(CenterX, levelY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
-        // set hole for silverfish to drop into the killing chamber
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
-
-        levelY++;
-
-        // set cobweb and surrounding glass blocks
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
-        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX - 1, levelY, CenterZ, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX, levelY, CenterZ - 1, Minecraft.Blocks.Glass);
-        // set dispenser to apply oozing potion to silverfish
-        builder.SetBlock(CenterX, levelY, CenterZ + 1, Minecraft.Blocks.Dispenser.FacingNorth());
-
-        levelY++;
-
-        // set cobweb and surrounding glass blocks
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
-        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX - 1, levelY, CenterZ, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX, levelY, CenterZ - 1, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX, levelY, CenterZ + 1, Minecraft.Blocks.Glass);
-
-        levelY++;
-
-        // set cobweb and surrounding glass blocks
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Cobweb);
-        builder.SetBlock(CenterX + 1, levelY, CenterZ, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX - 1, levelY, CenterZ, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX, levelY, CenterZ - 1, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX, levelY, CenterZ + 1, Minecraft.Blocks.Glass);
-
-        switch (LaboratoryType)
+        if (LaboratoryType == SlimeLaboratoryType.Tnt)
         {
-            case SlimeLaboratoryType.Tnt:
-                // Handle TNT laboratory specific logic
-                CreateTntLaboratory(builder, levelY);
-                break;
-            case SlimeLaboratoryType.Magma:
-                // Handle Magma laboratory specific logic
-                CreateMagmaLaboratory(builder, 0);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(LaboratoryType), LaboratoryType, null);
+            PlaceTntMechanism(builder, chamberTopY);
         }
 
-        levelY = 0;
-
-        // set hopper for slime collection
-        builder.SetBlock(CenterX, levelY, CenterZ, Minecraft.Blocks.Hopper.FacingDown());
+        // Center hopper must be set after any magma floor circle so collection remains unobstructed.
+        builder.SetBlock(CenterX, 0, CenterZ, Minecraft.Blocks.Hopper.FacingDown());
 
         return builder;
     }
 
-    private static void CreateTntLaboratory(SchematicBuilder builder, int levelY)
+    private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
     {
-        var tntDropX = CenterX + 1;
-        var tntDropZ = CenterZ;
+        builder.SetCircle(CenterX, 0, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
 
-        // set hole for tnt duper to drop tnt into the killing chamber
-        builder.SetBlock(tntDropX, levelY, tntDropZ, Minecraft.Blocks.Air);
-        // set additionals blocks for tnt duper to drop tnt into the killing chamber
-        builder.SetBlock(tntDropX, levelY, tntDropZ + 1, Minecraft.Blocks.DioriteWall);
-        builder.SetBlock(tntDropX, levelY, tntDropZ - 1, Minecraft.Blocks.DioriteWall);
-        builder.SetBlock(tntDropX + 1, levelY, tntDropZ, Minecraft.Blocks.DioriteWall);
+        var gradient = new BlockGradient(
+            [Minecraft.Blocks.LimeStainedGlass, Minecraft.Blocks.GreenStainedGlass],
+            GradientTransition.Fuzzy,
+            [35],
+            true,
+            42);
 
-        // place tnt duper
-        builder.CreateAtDropPosition(new TntDuperSchematicCreator()
+        builder.SetCylinder(CenterX, 1, CenterZ, Radius, CylinderHeight, gradient, filled: false);
+        builder.SetCylinderWater(CenterX, 1, CenterZ, Radius);
+        builder.SetCylinderBase(CenterX, 1, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
+        builder.SetCylinderTop(CenterX, 1 + CylinderHeight - 2, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
+
+        if (LaboratoryType == SlimeLaboratoryType.Magma)
         {
-            IncludeTriggerButton = true
-        }, tntDropX, levelY + 1, tntDropZ);
+            builder.SetCircle(CenterX, 0, CenterZ, Radius, Minecraft.Blocks.MagmaBlock);
+        }
+
+        builder.SetCircle(CenterX, topLayerY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
     }
 
-    private static void CreateMagmaLaboratory(SchematicBuilder builder, int levelY)
+    private static void PlaceKillingChamber(SchematicBuilder builder, int topLayerY, int chamberBottomY, int chamberTopY)
     {
-        builder.SetCircle(CenterX, levelY, CenterZ, Radius, Minecraft.Blocks.MagmaBlock);
+        builder.Fill(CenterX, topLayerY, CenterZ, CenterX, chamberTopY, CenterZ, Minecraft.Blocks.Cobweb);
+
+        foreach (var (dx, dz) in ChamberWallOffsets)
+        {
+            builder.Fill(
+                CenterX + dx,
+                chamberBottomY,
+                CenterZ + dz,
+                CenterX + dx,
+                chamberTopY,
+                CenterZ + dz,
+                Minecraft.Blocks.Glass);
+        }
     }
+
+    private void PlaceDispenserAndPotionSupply(SchematicBuilder builder, int chamberBottomY)
+    {
+        int dispenserZ = CenterZ + 1;
+        builder.SetBlock(CenterX, chamberBottomY, dispenserZ, Minecraft.Blocks.Dispenser.FacingNorth());
+
+        switch (PotionMode)
+        {
+            case SlimeLaboratoryPotionMode.Empty:
+                break;
+
+            case SlimeLaboratoryPotionMode.Filled:
+                ItemStack[] potions = CreateSplashPotionOfOozing().ToItemStacks(DispenserSlotCount, count: 1);
+                builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, CenterX, chamberBottomY, dispenserZ, potions);
+                break;
+
+            case SlimeLaboratoryPotionMode.PotionBrewer:
+                var potionBrewer = new PotionBrewerSchematicCreator
+                {
+                    Facing = Direction.East,
+                    Recipe = "oozing",
+                    PotionItemId = Minecraft.Items.SplashPotion
+                };
+                builder.Create(potionBrewer, PotionBrewerStartX, chamberBottomY, dispenserZ);
+
+                BlockState eastHopper = Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingEast();
+                for (int x = PotionBrewerOutputHopperX + 1; x < CenterX; x++)
+                {
+                    builder.SetBlock(x, chamberBottomY, dispenserZ, eastHopper);
+                    builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, x, chamberBottomY, dispenserZ);
+                }
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(PotionMode), PotionMode, null);
+        }
+    }
+
+    private static void PlaceTntMechanism(SchematicBuilder builder, int chamberTopY)
+    {
+        int tntDropX = CenterX + 1;
+        int tntDropZ = CenterZ;
+
+        builder.SetBlock(tntDropX, chamberTopY, tntDropZ, Minecraft.Blocks.Air);
+        builder.SetBlock(tntDropX, chamberTopY, tntDropZ + 1, Minecraft.Blocks.DioriteWall);
+        builder.SetBlock(tntDropX, chamberTopY, tntDropZ - 1, Minecraft.Blocks.DioriteWall);
+        builder.SetBlock(tntDropX + 1, chamberTopY, tntDropZ, Minecraft.Blocks.DioriteWall);
+
+        builder.CreateAtDropPosition(
+            new TntDuperSchematicCreator { IncludeTriggerButton = true },
+            tntDropX,
+            chamberTopY + 1,
+            tntDropZ);
+    }
+
+    private void ValidateConfiguration()
+    {
+        if (!Enum.IsDefined(LaboratoryType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(LaboratoryType), LaboratoryType, "Unsupported slime laboratory type.");
+        }
+
+        if (!Enum.IsDefined(PotionMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(PotionMode), PotionMode, "Unsupported potion supply mode.");
+        }
+
+        if (CylinderHeight < 4)
+        {
+            throw new ArgumentOutOfRangeException(nameof(CylinderHeight), CylinderHeight, "Cylinder height must be at least 4.");
+        }
+    }
+
+    private static ItemStack CreateSplashPotionOfOozing() =>
+        new(
+            Minecraft.Items.SplashPotion,
+            count: 1,
+            slot: 0,
+            customData: new NbtCompound("tag")
+            {
+                new NbtString("Potion", "minecraft:oozing")
+            });
 }

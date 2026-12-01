@@ -1,5 +1,7 @@
 using SchematicBuilderMC.Enums;
 using SchematicBuilderMC.IO;
+using SchematicBuilderMC.Models;
+using SchematicBuilderMC.Registries;
 using SchematicBuilderMC.Schematics.Farms;
 
 namespace SchematicBuilderMC.Core.Tests.Schematics.Farms;
@@ -19,6 +21,13 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(19, schematic.Width);
         Assert.Equal(25, schematic.Height);
         Assert.Equal(19, schematic.Length);
+        Assert.Equal(SlimeLaboratoryPotionMode.Empty, farm.PotionMode);
+        Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 18, 10].Identifier);
+        Assert.Equal("north", schematic[9, 18, 10].Properties["facing"]);
+        Assert.Empty(schematic.GetItems(9, 18, 10));
+        Assert.Equal(Minecraft.Blocks.Air, schematic[7, 18, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 0, 9].Identifier);
+        Assert.Equal("down", schematic[9, 0, 9].Properties["facing"]);
 
         // Write to file
         string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{schematic.Metadata.Name}.schem");
@@ -26,9 +35,112 @@ public sealed class SlimeLaboratorySchematicCreatorTests
 
         farm.LaboratoryType = SlimeLaboratoryType.Magma;
         schematic = farm.Build();
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 0, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.MagmaBlock, schematic[9, 0, 10].Identifier);
 
         // Write to file
         spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{schematic.Metadata.Name}.schem");
         SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
+    }
+
+    [Fact]
+    public void Build_WithFilledPotionMode_FillsDispenserWithSplashPotionOfOozing()
+    {
+        var farm = new SlimeLaboratorySchematicCreator()
+            .WithPotionMode(SlimeLaboratoryPotionMode.Filled);
+
+        var schematic = farm.Build();
+
+        Assert.Equal(19, schematic.Width);
+        Assert.Equal(25, schematic.Height);
+        Assert.Equal(19, schematic.Length);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[7, 18, 10].Identifier);
+
+        IReadOnlyList<ItemStack> items = schematic.GetItems(9, 18, 10);
+        Assert.Equal(9, items.Count);
+        for (int slot = 0; slot < 9; slot++)
+        {
+            ItemStack item = items.Single(i => i.Slot == slot);
+            Assert.Equal(Minecraft.Items.SplashPotion, item.Id);
+            Assert.Equal(1, item.Count);
+            Assert.NotNull(item.CustomData);
+            Assert.Equal("minecraft:oozing", item.CustomData["Potion"]?.StringValue);
+        }
+
+        byte[] bytes = SchematicFile.WriteToBytes(schematic, SchematicFormat.SpongeV2);
+        var loaded = SchematicFile.Read(bytes, SchematicFormat.SpongeV2);
+        IReadOnlyList<ItemStack> roundTripped = loaded.GetItems(9, 18, 10);
+        Assert.Equal(9, roundTripped.Count);
+        Assert.All(roundTripped, item =>
+        {
+            Assert.Equal(Minecraft.Items.SplashPotion, item.Id);
+            Assert.Equal(1, item.Count);
+            Assert.Equal("minecraft:oozing", item.CustomData?["Potion"]?.StringValue);
+        });
+    }
+
+    [Theory]
+    [InlineData(SlimeLaboratoryType.Tnt)]
+    [InlineData(SlimeLaboratoryType.Magma)]
+    public void Build_WithPotionBrewerMode_ConnectsOozingPotionBrewerToDispenser(SlimeLaboratoryType laboratoryType)
+    {
+        var farm = new SlimeLaboratorySchematicCreator
+        {
+            LaboratoryType = laboratoryType,
+            PotionMode = SlimeLaboratoryPotionMode.PotionBrewer
+        };
+
+        var schematic = farm.Build();
+
+        Assert.Equal(19, schematic.Width);
+        Assert.Equal(25, schematic.Height);
+        Assert.Equal(19, schematic.Length);
+
+        // Chamber dispenser and connecting hopper line from PotionBrewer output
+        Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 18, 10].Identifier);
+        Assert.Equal("north", schematic[9, 18, 10].Properties["facing"]);
+        Assert.Empty(schematic.GetItems(9, 18, 10));
+
+        for (int x = 6; x <= 8; x++)
+        {
+            Assert.Equal(Minecraft.Blocks.Hopper, schematic[x, 18, 10].Identifier);
+            Assert.Equal("east", schematic[x, 18, 10].Properties["facing"]);
+        }
+
+        // PotionBrewer barrel, brewing stand (seeded Nether Wart), and rotated oozing droppers
+        Assert.Equal(Minecraft.Blocks.Barrel, schematic[6, 19, 10].Identifier);
+        Assert.Equal("east", schematic[6, 19, 10].Properties["facing"]);
+
+        Assert.Equal(Minecraft.Blocks.BrewingStand, schematic[6, 21, 11].Identifier);
+        ItemStack standIngredient = Assert.Single(schematic.GetItems(6, 21, 11));
+        Assert.Equal(Minecraft.Items.NetherWart, standIngredient.Id);
+        Assert.Equal((byte)3, standIngredient.Slot);
+
+        Assert.All(schematic.GetItems(5, 23, 11), item => Assert.Equal(Minecraft.Items.SlimeBlock, item.Id));
+        Assert.All(schematic.GetItems(4, 23, 11), item => Assert.Equal(Minecraft.Items.Gunpowder, item.Id));
+        Assert.All(schematic.GetItems(3, 23, 11), item => Assert.Equal(Minecraft.Items.NetherWart, item.Id));
+        Assert.Equal(3, schematic.Entities.Count);
+
+        if (laboratoryType == SlimeLaboratoryType.Tnt)
+        {
+            Assert.Equal(Minecraft.Blocks.Air, schematic[10, 20, 9].Identifier);
+            Assert.Equal(Minecraft.Blocks.DioriteWall, schematic[10, 20, 10].Identifier);
+            Assert.Equal(Minecraft.Blocks.Tnt, schematic[10, 23, 8].Identifier);
+        }
+        else
+        {
+            Assert.Equal(Minecraft.Blocks.MagmaBlock, schematic[9, 0, 10].Identifier);
+        }
+    }
+
+    [Fact]
+    public void Build_InvalidArguments_ThrowsExpectedExceptions()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { CylinderHeight = 3 }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { LaboratoryType = (SlimeLaboratoryType)99 }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { PotionMode = (SlimeLaboratoryPotionMode)99 }.Build());
     }
 }
