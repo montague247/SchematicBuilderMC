@@ -70,7 +70,7 @@ public sealed class PotionBrewerSchematicCreatorTests
         Assert.Equal(21, schematic.BlockEntities.Count);
         //Assert.Empty(schematic.Entities);
 
-        string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, "PotionBrewer.schem");
+        string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"PotionBrewer_{creator.Recipe}.schem");
         SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
         var loaded = SchematicFile.Read(spongePath, SchematicFormat.SpongeV2);
         Assert.Equal("Potion Brewer", loaded.Metadata.Name);
@@ -78,6 +78,12 @@ public sealed class PotionBrewerSchematicCreatorTests
         Assert.Equal(schematic.Height, loaded.Height);
         Assert.Equal(schematic.Length, loaded.Length);
         Assert.Equal(4, loaded.GetItems(1, 4, 0).Count);
+
+        creator.Recipe = "oozing";
+        schematic = creator.Build();
+
+        spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"PotionBrewer_{creator.Recipe}.schem");
+        SchematicFile.Write(schematic, spongePath, SchematicFormat.SpongeV2);
     }
 
     [Theory]
