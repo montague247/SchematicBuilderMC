@@ -153,7 +153,8 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
 
     /// <summary>
     /// Resolves and returns the ordered ingredient item identifiers configured for the ingredient droppers
-    /// (from <see cref="DropperItems"/> when explicitly set, otherwise from <see cref="Recipe"/> via <see cref="RecipeRegistry"/>).
+    /// (from <see cref="DropperItems"/> when explicitly set, otherwise from <see cref="Recipe"/> via <see cref="RecipeRegistry"/>
+    /// with the initial brewing ingredient moved to the last dropper position).
     /// </summary>
     public IReadOnlyList<string> GetResolvedIngredients()
     {
@@ -340,7 +341,8 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
                 .WithProperty("has_bottle_0", "false")
                 .WithProperty("has_bottle_1", "false")
                 .WithProperty("has_bottle_2", "false"));
-        builder.SetContainer(Minecraft.Blocks.BrewingStand, Minecraft.BlockEntities.BrewingStand, 1, 3, 0, CloneItems(BrewingStandItems));
+        IReadOnlyList<ItemStack>? effectiveBrewingStandItems = ResolveBrewingStandItems();
+        builder.SetContainer(Minecraft.Blocks.BrewingStand, Minecraft.BlockEntities.BrewingStand, 1, 3, 0, CloneItems(effectiveBrewingStandItems));
         SetHopper(builder, 1, 3, 1, Direction.North, CloneItems(FuelItems));
 
         // Top ingredient filter hopper (y = 4, z = 0) with 22-item comparator threshold filter
@@ -457,7 +459,38 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
         }
     }
 
-    private IReadOnlyList<string> ResolveRecipeIngredients()
+    private IReadOnlyList<ItemStack>? ResolveBrewingStandItems()
+    {
+        if (string.IsNullOrWhiteSpace(Recipe))
+        {
+            return BrewingStandItems;
+        }
+
+        (_, string? firstIngredient) = ResolveBrewingPlan();
+        if (string.IsNullOrWhiteSpace(firstIngredient))
+        {
+            return BrewingStandItems;
+        }
+
+        if (BrewingStandItems == null)
+        {
+            return [new ItemStack(firstIngredient, count: 1, slot: 3)];
+        }
+
+        if (BrewingStandItems.Any(item => item.Slot == 3))
+        {
+            return BrewingStandItems;
+        }
+
+        var merged = new List<ItemStack>(BrewingStandItems.Count + 1);
+        merged.AddRange(BrewingStandItems);
+        merged.Add(new ItemStack(firstIngredient, count: 1, slot: 3));
+        return merged;
+    }
+
+    private IReadOnlyList<string> ResolveRecipeIngredients() => ResolveBrewingPlan().DropperIngredients;
+
+    private (IReadOnlyList<string> DropperIngredients, string? FirstIngredient) ResolveBrewingPlan()
     {
         var registry = RecipeRegistry ?? Minecraft.Recipes.Registry;
         string recipeValue = Recipe!;
@@ -502,7 +535,12 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
                 $"Brewing recipe '{recipeValue}' requires {chain.Count} ingredient steps, which exceeds the {DropperCount} droppers supported by PotionBrewerSchematicCreator.");
         }
 
-        var ingredients = new List<string>(chain.Count);
+        if (chain.Count == 0)
+        {
+            return ([], null);
+        }
+
+        var rawIngredients = new List<string>(chain.Count);
         foreach (MinecraftRecipe step in chain)
         {
             if (string.IsNullOrWhiteSpace(step.BrewingReagentItemId))
@@ -510,10 +548,25 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
                 throw new InvalidOperationException($"Brewing step '{step.Id}' does not specify a reagent item.");
             }
 
-            ingredients.Add(step.BrewingReagentItemId);
+            rawIngredients.Add(step.BrewingReagentItemId);
         }
 
-        return ingredients.AsReadOnly();
+        string firstIngredient = rawIngredients[0];
+        if (rawIngredients.Count == 1)
+        {
+            return (rawIngredients.AsReadOnly(), firstIngredient);
+        }
+
+        // Seed the first ingredient in the brewing stand and rotate it to the last dropper
+        // so it reloads the brewing stand for the next cycle after the remaining steps complete.
+        var dropperIngredients = new List<string>(rawIngredients.Count);
+        for (int i = 1; i < rawIngredients.Count; i++)
+        {
+            dropperIngredients.Add(rawIngredients[i]);
+        }
+
+        dropperIngredients.Add(firstIngredient);
+        return (dropperIngredients.AsReadOnly(), firstIngredient);
     }
 
     private static IReadOnlyList<ItemStack>?[] BuildIngredientInventories(IReadOnlyList<string> ingredientIds)
