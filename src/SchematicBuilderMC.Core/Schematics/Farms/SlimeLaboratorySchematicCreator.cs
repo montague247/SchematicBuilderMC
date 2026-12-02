@@ -20,17 +20,18 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 {
     private const int Radius = 7;
     private const int BaseWidth = 2;
-    private const int Width = (BaseWidth + Radius) * 2 + 1;
-    private const int Length = Width;
-    private const int CenterX = BaseWidth + Radius;
-    private const int CenterZ = CenterX;
+    private const int WestMargin = 3; // Clears the 15-second Infestation potion hopper clock on the west side of the upper deck
+    private const int Width = (BaseWidth + Radius) * 2 + 1 + WestMargin;
+    private const int Length = (BaseWidth + Radius) * 2 + 1;
+    private const int CenterX = WestMargin + BaseWidth + Radius;
+    private const int CenterZ = BaseWidth + Radius;
     private const int DispenserSlotCount = 9;
     private const int UpperPlatformHalfSize = 3; // 7x7 square around (CenterX, CenterZ)
     private const int CobwebChamberHeight = 3;
     private const int DefaultChamberHeight = CobwebChamberHeight + 1; // Clears minimal observer/tripwire layer beneath the watered platform
     private const int AutoCrafterBasementHeight = 2;
     private const int PotionBrewerHeight = 7;
-    private const int PotionBrewerStartX = 1;
+    private const int PotionBrewerStartX = CenterX - 8;
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
 
     /// <summary>
@@ -69,10 +70,21 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public SlimeLaboratoryPotionMode InfestationPotionMode { get; set; } = SlimeLaboratoryPotionMode.PotionBrewer;
 
     /// <summary>
-    /// Delay timer duration before the dispenser triggers once silverfish pass the sensor (default <c>45</c> seconds).
+    /// Delay timer duration before the lower dispenser triggers once silverfish pass the sensor (default <c>45</c> seconds).
     /// Further sensor triggers are ignored until the timer cycle completes.
     /// </summary>
     public TimeSpan TimerDuration { get; set; } = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Delay after starting Allay water damage before firing the Splash Potion of Infestation dispenser (default <c>15</c> seconds).
+    /// </summary>
+    public TimeSpan InfestationDelay { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Duration of the Infestation status effect (default <c>3</c> minutes); the water-retraction clock runs for
+    /// <see cref="InfestationEffectDuration"/> + <see cref="InfestationDelay"/> before retracting the water.
+    /// </summary>
+    public TimeSpan InfestationEffectDuration { get; set; } = TimeSpan.FromMinutes(3);
 
     /// <summary>
     /// Number of persistent Allays placed inside the waterlogged slab contraption above the center fence gate
@@ -134,6 +146,24 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public SlimeLaboratorySchematicCreator WithTimerDuration(TimeSpan timerDuration)
     {
         TimerDuration = timerDuration;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures <see cref="InfestationDelay"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithInfestationDelay(TimeSpan infestationDelay)
+    {
+        InfestationDelay = infestationDelay;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures <see cref="InfestationEffectDuration"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithInfestationEffectDuration(TimeSpan infestationEffectDuration)
+    {
+        InfestationEffectDuration = infestationEffectDuration;
         return this;
     }
 
@@ -267,7 +297,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, podRoofY, CenterZ - 1, topQuartzSlab);
         builder.SetBlock(CenterX + 1, podRoofY, CenterZ, topQuartzSlab);
 
-        // Water bucket dispenser (west, facing east) + floor button on top to manually toggle water
+        // Water bucket dispenser (west, facing east)
         builder.SetBlock(CenterX - 1, podRoofY, CenterZ, Minecraft.Blocks.Dispenser.FacingEast());
         builder.SetContainer(
             Minecraft.Blocks.Dispenser,
@@ -282,8 +312,9 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, podRoofY, infestationDispenserZ, Minecraft.Blocks.Dispenser.FacingNorth());
         PlaceInfestationPotionSupply(builder, podRoofY, infestationDispenserZ);
 
-        // Simulation wireline + button (west end at 1, podRoofY + 1, 9): triggers WaterBucket immediately and Infestation ~5 seconds later
-        PlaceAllayActivationWireline(builder, podY, podRoofY);
+        // Dual-clock controller at west end of upper chamber: button triggers water immediately,
+        // fires Splash Potion of Infestation after InfestationDelay (15s), and retracts water after InfestationEffectDuration + InfestationDelay (3m15s).
+        PlaceAllayActivationWireline(builder, podY, podRoofY, podCeilingY);
 
         for (int i = 0; i < AllayCount; i++)
         {
@@ -327,51 +358,107 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         }
     }
 
-    private static void PlaceAllayActivationWireline(SchematicBuilder builder, int podY, int podRoofY)
+    private void PlaceAllayActivationWireline(SchematicBuilder builder, int podY, int podRoofY, int podCeilingY)
     {
         BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
 
-        // Exterior quartz support shelf at y = podY (outside X = 5..13, Z = 5..13 quartz wall)
-        builder.Fill(1, podY, CenterZ, 4, podY, CenterZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(3, podY, 10, 4, podY, 13, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(3, podY, 14, 10, podY, 14, Minecraft.Blocks.QuartzBlock);
+        int potionClockItems = CalculateDurationItemCount(InfestationDelay, gameTicksPerItem: 8);
+        int potionClockSignal = CalculateContainerComparatorSignal(potionClockItems);
+        TimeSpan damageDuration = InfestationEffectDuration + InfestationDelay;
+        int damageClockItems = CalculateDurationItemCount(damageDuration, gameTicksPerItem: 16);
+        int damageClockSignal = CalculateContainerComparatorSignal(damageClockItems);
 
-        // Elevated interior slab supports at y = podY (above corner water streams at fenceGateY)
-        builder.SetBlock(6, podY, CenterZ, topQuartzSlab);
-        builder.SetBlock(7, podY, CenterZ, topQuartzSlab);
-        builder.SetBlock(10, podY, 10, topQuartzSlab);
-        builder.SetBlock(10, podY, 11, topQuartzSlab);
-        builder.SetBlock(10, podY, 12, topQuartzSlab);
+        // Support shelves at y = podY (outside CenterX - 4 wall) and elevated interior top slabs over water streams
+        builder.Fill(CenterX - 11, podY, CenterZ + 2, CenterX - 8, podY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 5, podY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 10, podY, CenterZ, CenterX - 5, podY, CenterZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 6, podY, CenterZ - 6, CenterX - 6, podY, CenterZ - 3, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 5, podY, CenterZ - 6, CenterX - 5, podY, CenterZ - 5, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 3, podY, CenterZ, topQuartzSlab);
+        builder.SetBlock(CenterX - 2, podY, CenterZ, topQuartzSlab);
+        builder.Fill(CenterX - 3, podY, CenterZ + 2, CenterX - 1, podY, CenterZ + 2, topQuartzSlab);
 
-        // Simulation button at west end of wireline (1, podRoofY + 1, 9) -> triggers WaterBucket Dispenser (8, podRoofY, 9) immediately (1 rt)
-        builder.SetBlock(1, podRoofY, CenterZ, Minecraft.Blocks.QuartzBlock);
-        CircuitLayout.SetButton(builder, new BlockPosition(1, podRoofY + 1, CenterZ), BlockFace.Floor, Direction.West);
-        builder.SetBlock(2, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        builder.SetBlock(3, podRoofY, CenterZ, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: true));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(4, podRoofY, CenterZ), Direction.East, delay: 1);
-        builder.SetBlock(6, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        builder.SetBlock(7, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        // Activation button + immediate WaterBucket Dispenser trigger (CenterX - 1, podRoofY, CenterZ)
+        CircuitLayout.SetButton(builder, new BlockPosition(CenterX - 10, podRoofY, CenterZ), BlockFace.Floor, Direction.South);
+        builder.SetBlock(CenterX - 9, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(
+            CenterX - 8,
+            podRoofY,
+            CenterZ,
+            CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true)
+                .WithProperty("north", "up")
+                .WithProperty("south", "up"));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 7, podRoofY, CenterZ), Direction.East, delay: 1);
+        builder.SetBlock(CenterX - 6, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podRoofY, CenterZ), Direction.East, delay: 1);
+        builder.SetBlock(CenterX - 3, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(CenterX - 2, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
 
-        // 5-second delayed branch (13 x 4 rt = 52 rt total, +51 rt after water deploys):
-        // South along x = 3 -> east along z = 14 -> north along x = 10 through wall (10, podRoofY, 13) -> strong-powered QuartzBlock (10, podRoofY, 10) -> Infestation Dispenser (9, podRoofY, 10)
-        for (int z = 10; z <= 13; z++)
+        // 15-second Infestation potion clock (CenterX - 12 .. CenterX - 6, CenterZ + 2):
+        // triggers Infestation Dispenser once when Hopper A empties (gameTicksPerItem = 8 -> 38 items = 15.2s)
+        builder.SetBlock(CenterX - 8, podRoofY, CenterZ + 1, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 8, podCeilingY, CenterZ + 1, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        PlaceSingleShotHopperClock(
+            builder,
+            new BlockPosition(CenterX - 12, podRoofY, CenterZ + 2),
+            Direction.East,
+            potionClockItems,
+            potionClockSignal,
+            Minecraft.Items.QuartzBlock);
+        builder.SetBlock(CenterX - 6, podRoofY, CenterZ + 2, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.East).WithLit(false));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podRoofY, CenterZ + 2), Direction.East, delay: 1);
+        builder.SetBlock(CenterX - 3, podRoofY, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(CenterX - 2, podRoofY, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 1, podRoofY, CenterZ + 2), Direction.East, delay: 1);
+        builder.SetBlock(CenterX, podRoofY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+
+        // Water-retraction clock (CenterX - 6, CenterZ - 7 .. CenterZ - 2):
+        // full round-trip duration = InfestationEffectDuration + InfestationDelay (180s + 15s = 195s -> 244 items at 16 gt/item)
+        for (int z = CenterZ - 3; z <= CenterZ - 1; z++)
         {
-            CircuitLayout.SetRepeater(builder, new BlockPosition(3, podRoofY, z), Direction.South, delay: 4);
+            builder.SetBlock(CenterX - 8, podRoofY, z, Minecraft.Blocks.QuartzBlock);
+            builder.SetBlock(
+                CenterX - 8,
+                podCeilingY,
+                z,
+                z == CenterZ - 3
+                    ? CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false)
+                    : CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
         }
 
-        builder.SetBlock(3, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
-        for (int x = 4; x <= 9; x++)
-        {
-            CircuitLayout.SetRepeater(builder, new BlockPosition(x, podRoofY, 14), Direction.East, delay: 4);
-        }
+        builder.SetBlock(CenterX - 7, podRoofY, CenterZ - 3, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 7, podCeilingY, CenterZ - 3, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        PlaceSingleShotHopperClock(
+            builder,
+            new BlockPosition(CenterX - 6, podRoofY, CenterZ - 7),
+            Direction.South,
+            damageClockItems,
+            damageClockSignal,
+            Minecraft.Items.QuartzBlock);
 
-        builder.SetBlock(10, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        for (int z = 11; z <= 13; z++)
-        {
-            CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, z), Direction.North, delay: 4);
-        }
+        // Falling-edge pulse on Hopper B emptying (t = 195.2s) -> re-triggers WaterBucket Dispenser without touching Hopper A's 97.6s halfway point
+        builder.SetBlock(CenterX - 5, podRoofY, CenterZ - 7, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.East).WithLit(true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podRoofY, CenterZ - 6), Direction.South, delay: 1, powered: true);
+        builder.Fill(CenterX - 5, podRoofY, CenterZ - 5, CenterX - 5, podRoofY, CenterZ - 1, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 4, podRoofY, CenterZ - 5, Minecraft.Blocks.QuartzBlock);
 
-        builder.SetBlock(10, podRoofY, 10, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 5, podCeilingY, CenterZ - 5, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false, power: 15));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 4), Direction.South, delay: 1, powered: true);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 3), Direction.South, delay: 1, powered: true);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 2), Direction.South, delay: 1, powered: true);
+        SetComparatorWithOutput(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 1), Direction.South, outputSignal: 0, subtractMode: true);
+
+        builder.SetBlock(CenterX - 4, podCeilingY, CenterZ - 5, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true, power: 14));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 4, podCeilingY, CenterZ - 4), Direction.South, delay: 4, powered: true);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 4, podCeilingY, CenterZ - 3), Direction.South, delay: 2, powered: true);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 4, podCeilingY, CenterZ - 2), Direction.South, delay: 1, powered: true);
+        builder.SetBlock(CenterX - 4, podCeilingY, CenterZ - 1, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true, power: 15));
+
+        builder.SetBlock(CenterX - 5, podCeilingY, CenterZ, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 5, podRoofY, CenterZ + 1, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 5, podCeilingY, CenterZ + 1, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        builder.SetBlock(CenterX - 6, podRoofY, CenterZ + 1, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 6, podCeilingY, CenterZ + 1, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
     }
 
     private static void PlaceAutoCrafterBasement(SchematicBuilder builder)
@@ -383,19 +470,19 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         SetConfiguredCrafter(builder, CenterX, 1, CenterZ, "down_north", Array.Empty<int>());
 
         // Subtract comparator (output = 9 - 8 = 1 only when all 9 slots hold >= 1 slime ball)
-        CircuitLayout.SetComparator(builder, new BlockPosition(10, 1, CenterZ), Direction.East, subtractMode: true);
-        CircuitLayout.SetComparator(builder, new BlockPosition(10, 1, 10), Direction.North, subtractMode: false);
-        SetConfiguredCrafter(builder, 10, 1, 11, "north_up", ReferenceCrafterDisabledSlots);
+        CircuitLayout.SetComparator(builder, new BlockPosition(CenterX + 1, 1, CenterZ), Direction.East, subtractMode: true);
+        CircuitLayout.SetComparator(builder, new BlockPosition(CenterX + 1, 1, CenterZ + 1), Direction.North, subtractMode: false);
+        SetConfiguredCrafter(builder, CenterX + 1, 1, CenterZ + 2, "north_up", ReferenceCrafterDisabledSlots);
 
         // Pulse-and-reset loop around the north-east side back into the main crafter
-        CircuitLayout.SetRepeater(builder, new BlockPosition(11, 1, CenterZ), Direction.East, delay: 1);
-        builder.SetBlock(12, 1, CenterZ, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(12, 1, 8, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
-        builder.SetBlock(11, 1, 8, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        builder.SetBlock(10, 1, 8, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: false));
-        builder.SetBlock(10, 1, 7, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
-        builder.SetBlock(9, 1, 7, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX, 1, 8), Direction.South, delay: 1);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX + 2, 1, CenterZ), Direction.East, delay: 1);
+        builder.SetBlock(CenterX + 3, 1, CenterZ, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX + 3, 1, CenterZ - 1, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        builder.SetBlock(CenterX + 2, 1, CenterZ - 1, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(CenterX + 1, 1, CenterZ - 1, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: false));
+        builder.SetBlock(CenterX + 1, 1, CenterZ - 2, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        builder.SetBlock(CenterX, 1, CenterZ - 2, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX, 1, CenterZ - 1), Direction.South, delay: 1);
 
         // Output hopper line (y = 0) piping crafted slime blocks south into an accessible double chest
         for (int z = CenterZ; z <= 16; z++)
@@ -403,8 +490,8 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             CircuitLayout.SetHopper(builder, new BlockPosition(CenterX, 0, z), Direction.South);
         }
 
-        builder.SetBlock(8, 0, 17, Minecraft.Blocks.Chest.FacingSouth().WithType("right"));
-        builder.SetContainer(Minecraft.Blocks.Chest, Minecraft.BlockEntities.Chest, 8, 0, 17);
+        builder.SetBlock(CenterX - 1, 0, 17, Minecraft.Blocks.Chest.FacingSouth().WithType("right"));
+        builder.SetContainer(Minecraft.Blocks.Chest, Minecraft.BlockEntities.Chest, CenterX - 1, 0, 17);
         builder.SetBlock(CenterX, 0, 17, Minecraft.Blocks.Chest.FacingSouth().WithType("left"));
         builder.SetContainer(Minecraft.Blocks.Chest, Minecraft.BlockEntities.Chest, CenterX, 0, 17);
     }
@@ -491,11 +578,11 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     /// </summary>
     private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y, int observerY)
     {
-        int timerItemCount = GetTimerItemCount();
+        int timerItemCount = CalculateDurationItemCount(TimerDuration, gameTicksPerItem: 16);
         int compASignal = CalculateContainerComparatorSignal(timerItemCount);
 
         // Ensure solid quartz support beneath the hopper clock and dispenser output line at y = chamberBottomY
-        builder.Fill(9, y - 1, 11, 16, y - 1, 13, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX, y - 1, CenterZ + 2, CenterX + 7, y - 1, CenterZ + 4, Minecraft.Blocks.QuartzBlock);
 
         // Silverfish detector: pass-through tripwire above top cobweb + observer looking north at it
         builder.SetBlock(
@@ -513,50 +600,80 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, observerY, CenterZ + 1), Direction.North);
         builder.SetBlock(CenterX, observerY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
 
-        // Signal bridge underneath the observer output block (9, observerY, 11) -> top-slab wire (9..12, y+2, 11) -> (12, y+2, 12) above sticky piston (12, y+1, 13)
+        // Signal bridge underneath the observer output block -> top-slab wire -> sticky piston
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
-        for (int x = CenterX; x <= 12; x++)
+        int clockStickyPistonX = CenterX + 3;
+        for (int x = CenterX; x <= clockStickyPistonX; x++)
         {
             builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
             builder.SetBlock(
                 x,
                 y + 2,
                 CenterZ + 2,
-                x < 12
+                x < clockStickyPistonX
                     ? CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true)
                     : CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
         }
 
-        builder.SetBlock(12, y + 1, 12, topSlab);
-        builder.SetBlock(12, y + 2, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(clockStickyPistonX, y + 1, CenterZ + 3, topSlab);
+        builder.SetBlock(clockStickyPistonX, y + 2, CenterZ + 3, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
 
-        // Dispenser firing line from Hopper A empty torch (10, y, 13) -> (9, y, 11..13) -> Dispenser (9, y, 10)
-        builder.SetBlock(9, y, 11, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
-        builder.SetBlock(9, y, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
-        builder.SetBlock(9, y, 13, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
-        builder.SetBlock(10, y, 13, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(false));
+        // Dispenser firing line from Hopper A empty torch -> Dispenser (CenterX, y, CenterZ + 1)
+        builder.SetBlock(CenterX, y, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(CenterX, y, CenterZ + 3, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(CenterX, y, CenterZ + 4, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        builder.SetBlock(CenterX + 1, y, CenterZ + 4, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(false));
 
-        // One-shot Etho hopper clock (X = 11..16, Z = 13, Y = y..y+1): Hopper A at x = 13 holds timerItemCount items, Hopper B at x = 14
-        builder.SetBlock(11, y, 13, Minecraft.Blocks.QuartzBlock);
-        SetComparatorWithOutput(builder, new BlockPosition(12, y, 13), Direction.West, outputSignal: compASignal);
+        // One-shot Etho hopper clock (CenterX + 2 .. CenterX + 7, Z = CenterZ + 4, Y = y..y+1)
+        PlaceSingleShotHopperClock(
+            builder,
+            new BlockPosition(CenterX + 7, y, CenterZ + 4),
+            Direction.West,
+            timerItemCount,
+            compASignal,
+            Minecraft.Items.Cobblestone);
+    }
+
+    private static void PlaceSingleShotHopperClock(
+        SchematicBuilder builder,
+        BlockPosition emptyEndOrigin,
+        Direction toHopperA,
+        int itemCount,
+        int compASignal,
+        string itemId)
+    {
+        Direction toEmpty = CircuitLayout.GetOpposite(toHopperA);
+
+        BlockPosition Pos(int index, int dy = 0) => OffsetAlong(emptyEndOrigin, toHopperA, index, dy);
+
+        builder.SetBlock(Pos(0), Minecraft.Blocks.QuartzBlock);
+        SetComparatorWithOutput(builder, Pos(1), toEmpty, outputSignal: 0);
+        CircuitLayout.SetHopper(builder, Pos(2), toHopperA, enabled: true);
         CircuitLayout.SetHopper(
             builder,
-            new BlockPosition(13, y, 13),
-            Direction.East,
+            Pos(3),
+            toEmpty,
             enabled: false,
-            CircuitLayout.CreateItemStacks(Minecraft.Items.Cobblestone, timerItemCount, maxSlots: 5));
-        CircuitLayout.SetHopper(builder, new BlockPosition(14, y, 13), Direction.West, enabled: true);
-        SetComparatorWithOutput(builder, new BlockPosition(15, y, 13), Direction.East, outputSignal: 0);
-        builder.SetBlock(16, y, 13, Minecraft.Blocks.QuartzBlock);
+            CircuitLayout.CreateItemStacks(itemId, itemCount, maxSlots: 5));
+        SetComparatorWithOutput(builder, Pos(4), toHopperA, outputSignal: compASignal);
+        builder.SetBlock(Pos(5), Minecraft.Blocks.QuartzBlock);
 
-        // Sticky piston at x = 12 (unextended BUD state while idle) pushes RedstoneBlock from x = 13 to x = 14 when triggered;
-        // regular piston at x = 15 retracts at the end of the return half-cycle without updating x = 12, keeping the clock single-shot.
-        builder.SetBlock(11, y + 1, 13, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true, power: compASignal));
-        builder.SetPiston(12, y + 1, 13, Direction.East, sticky: true);
-        builder.SetBlock(13, y + 1, 13, Minecraft.Blocks.RedstoneBlock);
-        builder.SetPiston(15, y + 1, 13, Direction.West, sticky: false);
-        builder.SetBlock(16, y + 1, 13, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true));
+        // Sticky piston stays unextended in BUD state while idle; regular piston retracts without re-updating Hopper A's piston, keeping it single-shot.
+        builder.SetBlock(Pos(0, 1), CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true));
+        builder.SetPiston(Pos(1, 1), toHopperA, sticky: false);
+        builder.SetBlock(Pos(3, 1), Minecraft.Blocks.RedstoneBlock);
+        builder.SetPiston(Pos(4, 1), toEmpty, sticky: true);
+        builder.SetBlock(Pos(5, 1), CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true, power: compASignal));
     }
+
+    private static BlockPosition OffsetAlong(BlockPosition origin, Direction direction, int steps, int dy = 0) => direction switch
+    {
+        Direction.East => new BlockPosition(origin.X + steps, origin.Y + dy, origin.Z),
+        Direction.West => new BlockPosition(origin.X - steps, origin.Y + dy, origin.Z),
+        Direction.South => new BlockPosition(origin.X, origin.Y + dy, origin.Z + steps),
+        Direction.North => new BlockPosition(origin.X, origin.Y + dy, origin.Z - steps),
+        _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Hopper clock direction must be horizontal.")
+    };
 
     private static void FillWallPerimeter(
         SchematicBuilder builder,
@@ -600,9 +717,14 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, x, y, z, potions);
     }
 
-    private static void SetComparatorWithOutput(SchematicBuilder builder, BlockPosition position, Direction signalDirection, int outputSignal)
+    private static void SetComparatorWithOutput(
+        SchematicBuilder builder,
+        BlockPosition position,
+        Direction signalDirection,
+        int outputSignal,
+        bool subtractMode = false)
     {
-        CircuitLayout.SetComparator(builder, position, signalDirection, subtractMode: false, powered: outputSignal > 0);
+        CircuitLayout.SetComparator(builder, position, signalDirection, subtractMode: subtractMode, powered: outputSignal > 0);
         builder.AddBlockEntity(new BlockEntity(
             Minecraft.BlockEntities.Comparator,
             position,
@@ -623,10 +745,10 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         return Math.Clamp(1 + (int)Math.Floor(fullness * 14.0), 1, 15);
     }
 
-    private int GetTimerItemCount()
+    private static int CalculateDurationItemCount(TimeSpan duration, int gameTicksPerItem)
     {
-        int ticks = CircuitLayout.ResolveGameTicks(TimerDuration, null, defaultGameTicks: 300, minGameTicks: 16, stepGameTicks: 16);
-        return Math.Clamp((int)Math.Round(ticks / 16.0), 1, 320);
+        int ticks = CircuitLayout.ResolveGameTicks(duration, null, defaultGameTicks: 300, minGameTicks: gameTicksPerItem, stepGameTicks: gameTicksPerItem);
+        return Math.Clamp((int)Math.Round((double)ticks / gameTicksPerItem), 1, 320);
     }
 
     private static void PlaceTntMechanism(SchematicBuilder builder, int chamberTopY)
@@ -677,6 +799,19 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         if (TimerDuration <= TimeSpan.Zero || TimerDuration > TimeSpan.FromSeconds(256))
         {
             throw new ArgumentOutOfRangeException(nameof(TimerDuration), TimerDuration, "TimerDuration must be greater than 0 and at most 256 seconds.");
+        }
+
+        if (InfestationDelay <= TimeSpan.Zero || InfestationDelay > TimeSpan.FromSeconds(128))
+        {
+            throw new ArgumentOutOfRangeException(nameof(InfestationDelay), InfestationDelay, "InfestationDelay must be greater than 0 and at most 128 seconds.");
+        }
+
+        if (InfestationEffectDuration <= TimeSpan.Zero || InfestationEffectDuration + InfestationDelay > TimeSpan.FromSeconds(256))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(InfestationEffectDuration),
+                InfestationEffectDuration,
+                "InfestationEffectDuration must be positive and combined with InfestationDelay must be at most 256 seconds.");
         }
 
         if (AllayCount < 0 || AllayCount > MaxAllaysPerBlock)
