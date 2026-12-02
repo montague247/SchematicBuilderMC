@@ -259,18 +259,19 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
         FillWallPerimeter(builder, wallMinX, wallMaxX, wallMinZ, wallMaxZ, platformY, wallTopY, Minecraft.Blocks.QuartzBlock);
 
-        if (LightBlockId != null)
-        {
-            FillWallPerimeter(builder, wallMinX, wallMaxX, wallMinZ, wallMaxZ, waterY, waterY, LightBlockId);
-        }
-
         builder.SetBlock(CenterX, waterY, CenterZ, Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true));
 
         var waterSource = Minecraft.Blocks.Water.WithLevel(0);
-        builder.SetBlock(minX, waterY, minZ, waterSource);
-        builder.SetBlock(maxX, waterY, minZ, waterSource);
-        builder.SetBlock(minX, waterY, maxZ, waterSource);
-        builder.SetBlock(maxX, waterY, maxZ, waterSource);
+        (int X, int Z)[] corners = [(minX, minZ), (maxX, minZ), (minX, maxZ), (maxX, maxZ)];
+        foreach (var (cornerX, cornerZ) in corners)
+        {
+            if (LightBlockId != null)
+            {
+                builder.SetBlock(cornerX, platformY, cornerZ, LightBlockId);
+            }
+
+            builder.SetBlock(cornerX, waterY, cornerZ, waterSource);
+        }
     }
 
     private void PlaceAllaySlabContraption(SchematicBuilder builder, int fenceGateY)
