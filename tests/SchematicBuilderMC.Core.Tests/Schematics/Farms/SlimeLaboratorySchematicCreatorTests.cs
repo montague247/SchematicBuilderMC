@@ -138,11 +138,25 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.BrewingStand, schematic[9, 34, 16].Identifier);
         Assert.Single(schematic.GetItems(9, 34, 16));
 
-        // Dual-clock Allay controller: button (2, 30, 9) deploys water immediately, triggers Infestation after 15s (38 items),
-        // and retracts water after 3m15s = 195s (244 items round-trip + falling-edge pulse)
+        // Dual-clock Allay controller: button (2, 30, 9) gated by subtract comparator (3, 30, 9) so signal is only allowed
+        // while both normal-piston hoppers ((2, 30, 11) and (6, 30, 4)) are empty
         Assert.Equal(Minecraft.Blocks.StoneButton, schematic[2, 30, 9].Identifier);
         Assert.Equal("floor", schematic[2, 30, 9].Properties["face"]);
-        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[3, 30, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.Comparator, schematic[3, 30, 9].Identifier);
+        Assert.Equal("west", schematic[3, 30, 9].Properties["facing"]);
+        Assert.Equal("subtract", schematic[3, 30, 9].Properties["mode"]);
+        Assert.Equal("false", schematic[3, 30, 9].Properties["powered"]);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[3, 30, 8].Identifier);
+        Assert.Equal("north", schematic[3, 30, 8].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[3, 30, 7].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[0, 30, 10].Identifier);
+        Assert.Equal("south", schematic[0, 30, 10].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[2, 30, 7].Identifier);
+        Assert.Equal("west", schematic[2, 30, 7].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[5, 30, 2].Identifier);
+        Assert.Equal("east", schematic[5, 30, 2].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[3, 30, 6].Identifier);
+        Assert.Equal("north", schematic[3, 30, 6].Properties["facing"]);
         Assert.Equal("up", schematic[4, 30, 9].Properties["north"]);
         Assert.Equal("up", schematic[4, 30, 9].Properties["south"]);
         Assert.Equal(Minecraft.Blocks.Repeater, schematic[5, 30, 9].Identifier);

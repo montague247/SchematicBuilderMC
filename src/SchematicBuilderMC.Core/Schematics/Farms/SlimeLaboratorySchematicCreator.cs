@@ -371,13 +371,40 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
         // Support shelves outside CenterX - 4 wall (y = podY) and elevated interior supports at y = podRoofY (so no podY footholds let silverfish jump the wall)
         builder.Fill(CenterX - 11, podY, CenterZ + 2, CenterX - 8, podY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 12, podY, CenterZ - 2, CenterX - 12, podY, CenterZ + 1, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 11, podY, CenterZ - 2, CenterX - 9, podY, CenterZ - 2, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(CenterX - 9, podY, CenterZ - 1, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 9, podY, CenterZ - 7, CenterX - 9, podY, CenterZ - 3, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(CenterX - 8, podY, CenterZ - 7, CenterX - 7, podY, CenterZ - 7, Minecraft.Blocks.QuartzBlock);
         builder.SetBlock(CenterX - 5, podY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
         builder.Fill(CenterX - 10, podY, CenterZ, CenterX - 5, podY, CenterZ, Minecraft.Blocks.QuartzBlock);
         builder.Fill(CenterX - 6, podY, CenterZ - 6, CenterX - 6, podY, CenterZ - 3, Minecraft.Blocks.QuartzBlock);
 
-        // Activation button + raised interior WaterBucket Dispenser line (CenterX - 4 .. CenterX - 1, podCeilingY, CenterZ)
+        // Activation button + subtract-comparator lockout (blocks button signal whenever either clock's normal-piston hopper is non-empty)
         CircuitLayout.SetButton(builder, new BlockPosition(CenterX - 10, podRoofY, CenterZ), BlockFace.Floor, Direction.South);
-        builder.SetBlock(CenterX - 9, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        SetComparatorWithOutput(builder, new BlockPosition(CenterX - 9, podRoofY, CenterZ), Direction.East, outputSignal: 0, subtractMode: true);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 9, podRoofY, CenterZ - 1), Direction.South, delay: 1);
+        builder.SetBlock(CenterX - 9, podRoofY, CenterZ - 2, Minecraft.Blocks.QuartzBlock);
+
+        // Sensor line from potion clock's normal-piston hopper (CenterX - 12, CenterZ + 2) -> (CenterX - 9, CenterZ - 2)
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 12, podRoofY, CenterZ + 1), Direction.North, delay: 1);
+        builder.SetBlock(CenterX - 12, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(CenterX - 12, podRoofY, CenterZ - 1, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(CenterX - 12, podRoofY, CenterZ - 2, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        builder.SetBlock(CenterX - 11, podRoofY, CenterZ - 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 10, podRoofY, CenterZ - 2), Direction.East, delay: 1);
+
+        // Sensor line from water-retraction clock's normal-piston hopper (CenterX - 6, CenterZ - 7) -> (CenterX - 9, CenterZ - 2)
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 7, podRoofY, CenterZ - 7), Direction.West, delay: 1);
+        builder.SetBlock(CenterX - 8, podRoofY, CenterZ - 7, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(CenterX - 9, podRoofY, CenterZ - 7, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        for (int z = CenterZ - 6; z <= CenterZ - 4; z++)
+        {
+            builder.SetBlock(CenterX - 9, podRoofY, z, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        }
+
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 9, podRoofY, CenterZ - 3), Direction.South, delay: 1);
+
         builder.SetBlock(
             CenterX - 8,
             podRoofY,
