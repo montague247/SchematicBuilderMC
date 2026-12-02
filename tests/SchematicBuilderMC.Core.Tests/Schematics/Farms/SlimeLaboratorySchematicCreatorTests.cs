@@ -30,12 +30,15 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 2, 9].Identifier);
         Assert.Equal("down", schematic[12, 2, 9].Properties["facing"]);
 
-        // Default auto-crafter basement below collecting hopper (12, 2, 9) -> Slime Blocks to front double chest (11..12, 0, 17)
+        // Default auto-crafter basement below collecting hopper (12, 2, 9) -> Slime Blocks ejected west into barrel (11, 1, 9) -> hopper line (11, 0, 9..16) -> front double chest (11..12, 0, 17)
         Assert.Equal(Minecraft.Blocks.Crafter, schematic[12, 1, 9].Identifier);
-        Assert.Equal("down_north", schematic[12, 1, 9].Properties["orientation"]);
+        Assert.Equal("west_up", schematic[12, 1, 9].Properties["orientation"]);
         var mainCrafter = schematic.GetBlockEntity(12, 1, 9);
         Assert.NotNull(mainCrafter);
         Assert.Empty(mainCrafter!.GetDisabledSlots());
+        Assert.Equal(Minecraft.Blocks.Barrel, schematic[11, 1, 9].Identifier);
+        Assert.NotNull(schematic.GetBlockEntity(11, 1, 9));
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[12, 0, 9].Identifier);
 
         Assert.Equal(Minecraft.Blocks.Comparator, schematic[13, 1, 9].Identifier);
         Assert.Equal("west", schematic[13, 1, 9].Properties["facing"]);
@@ -43,6 +46,10 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Comparator, schematic[13, 1, 10].Identifier);
         Assert.Equal("south", schematic[13, 1, 10].Properties["facing"]);
         Assert.Equal("compare", schematic[13, 1, 10].Properties["mode"]);
+        Assert.Equal("true", schematic[13, 1, 10].Properties["powered"]);
+        var refComparator = schematic.GetBlockEntity(13, 1, 10);
+        Assert.NotNull(refComparator);
+        Assert.Equal(8, refComparator!.Data["OutputSignal"]?.IntValue);
         Assert.Equal(Minecraft.Blocks.Crafter, schematic[13, 1, 11].Identifier);
         var refCrafter = schematic.GetBlockEntity(13, 1, 11);
         Assert.NotNull(refCrafter);
@@ -58,8 +65,8 @@ public sealed class SlimeLaboratorySchematicCreatorTests
 
         for (int z = 9; z <= 16; z++)
         {
-            Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 0, z].Identifier);
-            Assert.Equal("south", schematic[12, 0, z].Properties["facing"]);
+            Assert.Equal(Minecraft.Blocks.Hopper, schematic[11, 0, z].Identifier);
+            Assert.Equal("south", schematic[11, 0, z].Properties["facing"]);
         }
 
         Assert.Equal(Minecraft.Blocks.Chest, schematic[11, 0, 17].Identifier);
@@ -142,7 +149,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[6, 30, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Repeater, schematic[7, 30, 9].Identifier);
 
-        // Potion clock (0..6, 30..31, 11): 38 items (15.2s)
+        // Potion clock (0..6, 30..31, 11): 38 items (15.2s) + raised damage-chamber wiring (Y = 30..31)
         Assert.Equal(38, Assert.Single(schematic.GetItems(3, 30, 11)).Count);
         Assert.Empty(schematic.GetItems(2, 30, 11));
         Assert.Equal(2, schematic.GetBlockEntity(4, 30, 11)!.Data["OutputSignal"]!.IntValue);
@@ -152,8 +159,19 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal("east", schematic[1, 31, 11].Properties["facing"]);
         Assert.Equal(Minecraft.Blocks.RedstoneWallTorch, schematic[6, 30, 11].Identifier);
         Assert.Equal("false", schematic[6, 30, 11].Properties["lit"]);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[11, 30, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[12, 30, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[8, 31, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 30, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 31, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[10, 31, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[11, 31, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 29, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[8, 31, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 31, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[10, 31, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[10, 31, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[11, 31, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 29, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[11, 29, 11].Identifier);
 
         // Damage water-retraction clock (6, 30..31, 2..8): 244 items (195.2s full cycle) and torch at (6, 30, 8)
         int damageItems = schematic.GetItems(6, 30, 5).Sum(item => item.Count);
