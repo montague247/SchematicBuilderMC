@@ -32,9 +32,9 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
 
     /// <summary>
-    /// Default number of persistent Allays placed inside the waterlogged slab chamber.
+    /// Default number of persistent Allays placed inside the waterlogged slab chamber (matches the per-block maximum).
     /// </summary>
-    public const int DefaultAllayCount = 20;
+    public const int DefaultAllayCount = MaxAllaysPerBlock;
 
     /// <summary>
     /// Maximum Allays allowed in the single-block chamber (matches Minecraft's default <c>max_entity_cramming</c> limit).
@@ -67,7 +67,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
     /// <summary>
     /// Number of persistent Allays placed inside the waterlogged slab contraption above the center fence gate
-    /// (optional; default <c>20</c>, valid range <c>0</c>..<c>24</c> to prevent entity cramming in one block).
+    /// (optional; default <c>24</c>, valid range <c>0</c>..<c>24</c> to prevent entity cramming in one block).
     /// </summary>
     public int AllayCount { get; set; } = DefaultAllayCount;
 
@@ -162,9 +162,9 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int podY = fenceGateY + 1;
         int podRoofY = fenceGateY + 2;
 
-        // Waterlogged bottom slab on top of the open fence gate seals water below while holding Allays at y = podY + 0.5;
-        // surrounding top slabs stop water spread horizontally and leave 0.5-block side gaps under the top slab roof so
-        // 0.3-tall silverfish exit into the water pool while 0.6-tall Allays stay contained.
+        // Waterlogged bottom and top slabs keep Allay eyes fully submerged at all Y positions (drowning damage -> Infested spawns)
+        // while surrounding top slabs (at podY) and open fence gates (at podRoofY) contain water and 0.6-tall Allays inside the
+        // 0.5-block side gaps, allowing 0.3-tall silverfish to exit into the water pool.
         builder.SetBlock(
             CenterX,
             podY,
@@ -172,12 +172,14 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Bottom).WithWaterlogged(true));
 
         BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
+        BlockState openFenceGate = Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true);
         foreach (var (dx, dz) in ChamberWallOffsets)
         {
             builder.SetBlock(CenterX + dx, podY, CenterZ + dz, topQuartzSlab);
+            builder.SetBlock(CenterX + dx, podRoofY, CenterZ + dz, openFenceGate);
         }
 
-        builder.SetBlock(CenterX, podRoofY, CenterZ, topQuartzSlab);
+        builder.SetBlock(CenterX, podRoofY, CenterZ, topQuartzSlab.WithWaterlogged(true));
 
         for (int i = 0; i < AllayCount; i++)
         {

@@ -58,10 +58,16 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 28, 9].Identifier);
         Assert.Equal("top", schematic[9, 28, 9].Properties["type"]);
+        Assert.Equal("true", schematic[9, 28, 9].Properties["waterlogged"]);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[8, 28, 9].Identifier);
+        Assert.Equal("true", schematic[8, 28, 9].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[10, 28, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 28, 8].Identifier);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 28, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[11, 25, 9].Identifier);
         Assert.Equal("true", schematic[11, 25, 9].Properties["open"]);
         var allays = schematic.Entities.Where(e => e.Id == Minecraft.Entities.Allay).ToList();
-        Assert.Equal(SlimeLaboratorySchematicCreator.DefaultAllayCount, allays.Count);
+        Assert.Equal(24, allays.Count);
         Assert.All(allays, a =>
         {
             Assert.Equal(9.5, a.X);
@@ -247,15 +253,17 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal("true", emptyAllays[9, 24, 9].Properties["waterlogged"]);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, emptyAllays[9, 25, 9].Identifier);
         Assert.Equal("top", emptyAllays[9, 25, 9].Properties["type"]);
+        Assert.Equal("true", emptyAllays[9, 25, 9].Properties["waterlogged"]);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, emptyAllays[8, 25, 9].Identifier);
         Assert.Empty(emptyAllays.Entities);
 
-        var maxAllays = new SlimeLaboratorySchematicCreator()
+        var customAllays = new SlimeLaboratorySchematicCreator()
             .WithPotionMode(SlimeLaboratoryPotionMode.Empty)
-            .WithAllayCount(SlimeLaboratorySchematicCreator.MaxAllaysPerBlock)
+            .WithAllayCount(8)
             .Build();
 
-        Assert.Equal(24, maxAllays.Entities.Count);
-        Assert.All(maxAllays.Entities, e =>
+        Assert.Equal(8, customAllays.Entities.Count);
+        Assert.All(customAllays.Entities, e =>
         {
             Assert.Equal(Minecraft.Entities.Allay, e.Id);
             Assert.Equal(9.5, e.X);
