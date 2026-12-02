@@ -68,7 +68,7 @@ public sealed class PotionBrewerSchematicCreator : SchematicCreator
     /// Optional initial fuel items (such as <see cref="Minecraft.Items.BlazePowder"/>) placed in the fuel hopper
     /// feeding the brewing stand (slots 0..4, counts 1..64).
     /// </summary>
-    public IReadOnlyList<ItemStack>? FuelItems { get; set; } = Minecraft.Items.BlazePowder.ToItemStacks(4, startSlot: 1);
+    public IReadOnlyList<ItemStack>? FuelItems { get; set; } = Minecraft.Items.BlazePowder.ToItemStacks(2, startSlot: 3);
 
     /// <summary>
     /// Optional initial items (such as <see cref="Minecraft.Items.GlassBottle"/>) placed in the bottle dispenser
