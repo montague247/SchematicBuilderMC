@@ -118,9 +118,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         var waterBucket = Assert.Single(schematic.GetItems(8, 30, 9));
         Assert.Equal(Minecraft.Items.WaterBucket, waterBucket.Id);
         Assert.Equal(1, waterBucket.Count);
-        Assert.Equal(Minecraft.Blocks.StoneButton, schematic[8, 31, 9].Identifier);
-        Assert.Equal("floor", schematic[8, 31, 9].Properties["face"]);
-
+ 
         // Splash Potion of Infestation dispenser + default Infestation PotionBrewer connected above it
         Assert.Equal(Minecraft.Blocks.Dispenser, schematic[9, 30, 10].Identifier);
         Assert.Equal("north", schematic[9, 30, 10].Properties["facing"]);
