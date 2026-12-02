@@ -76,11 +76,15 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Air, schematic[11, 1, 17].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[12, 1, 17].Identifier);
 
-        // 7x7 quartz layer at y = 27 (baseY + 25), surrounded by 3-high quartz wall (y = 27..30), with VerdantFroglight in the 4 floor corners underneath corner water sources
-        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[9, 27, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[15, 27, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[9, 27, 12].Identifier);
-        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[15, 27, 12].Identifier);
+        // 7x7 quartz layer at y = 27 (baseY + 25), surrounded by 3-high quartz wall (y = 27..30), with VerdantFroglight in the 4 outer corners (not inside the chamber)
+        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[8, 27, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[16, 27, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[8, 27, 13].Identifier);
+        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[16, 27, 13].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 27, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[15, 27, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 27, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[15, 27, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[12, 27, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[12, 27, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[12, 28, 9].Identifier);
@@ -467,7 +471,8 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Empty(schematic.GetItems(12, 20, 10));
         Assert.Empty(schematic.GetItems(12, 27, 10));
         Assert.Equal(Minecraft.Blocks.Air, schematic[11, 20, 10].Identifier);
-        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[9, 24, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.VerdantFroglight, schematic[8, 24, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 24, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[12, 24, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[12, 25, 9].Identifier);
         Assert.Equal("true", schematic[12, 25, 9].Properties["open"]);
@@ -505,10 +510,14 @@ public sealed class SlimeLaboratorySchematicCreatorTests
             .Build();
 
         Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[12, 3, 2].Identifier);
-        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[9, 27, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[15, 27, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[9, 27, 12].Identifier);
-        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[15, 27, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[8, 27, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[16, 27, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[8, 27, 13].Identifier);
+        Assert.Equal(Minecraft.Blocks.SeaLantern, withLight[16, 27, 13].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withLight[9, 27, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withLight[15, 27, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withLight[9, 27, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withLight[15, 27, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, withLight[12, 27, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, withLight[8, 28, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.MagmaBlock, withLight[12, 2, 3].Identifier);
@@ -520,6 +529,10 @@ public sealed class SlimeLaboratorySchematicCreatorTests
             .Build();
 
         Assert.Equal(Minecraft.Blocks.MagmaBlock, withoutLight[12, 2, 2].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[8, 27, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[16, 27, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[8, 27, 13].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[16, 27, 13].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[9, 27, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[15, 27, 6].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, withoutLight[9, 27, 12].Identifier);

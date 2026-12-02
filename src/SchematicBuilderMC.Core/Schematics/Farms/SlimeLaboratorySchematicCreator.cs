@@ -262,15 +262,19 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, waterY, CenterZ, Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true));
 
         var waterSource = Minecraft.Blocks.Water.WithLevel(0);
-        (int X, int Z)[] corners = [(minX, minZ), (maxX, minZ), (minX, maxZ), (maxX, maxZ)];
-        foreach (var (cornerX, cornerZ) in corners)
+        (int X, int Z)[] waterCorners = [(minX, minZ), (maxX, minZ), (minX, maxZ), (maxX, maxZ)];
+        foreach (var (cornerX, cornerZ) in waterCorners)
         {
-            if (LightBlockId != null)
+            builder.SetBlock(cornerX, waterY, cornerZ, waterSource);
+        }
+
+        if (LightBlockId != null)
+        {
+            (int X, int Z)[] outerCorners = [(wallMinX, wallMinZ), (wallMaxX, wallMinZ), (wallMinX, wallMaxZ), (wallMaxX, wallMaxZ)];
+            foreach (var (cornerX, cornerZ) in outerCorners)
             {
                 builder.SetBlock(cornerX, platformY, cornerZ, LightBlockId);
             }
-
-            builder.SetBlock(cornerX, waterY, cornerZ, waterSource);
         }
     }
 
