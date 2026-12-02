@@ -50,19 +50,23 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 28, 13].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 9].Identifier);
         Assert.Equal("top", schematic[9, 27, 9].Properties["type"]);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 8].Identifier);
-        Assert.Equal("top", schematic[9, 27, 8].Properties["type"]);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 7].Identifier);
-        Assert.Equal("top", schematic[9, 27, 7].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 27, 8].Identifier);
+        Assert.Equal("south", schematic[9, 27, 8].Properties["facing"]);
+        Assert.Equal("true", schematic[9, 27, 8].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[10, 27, 9].Identifier);
+        Assert.Equal("west", schematic[10, 27, 9].Properties["facing"]);
+        Assert.Equal("true", schematic[10, 27, 9].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 27, 7].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[9, 28, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 29, 9].Identifier);
         Assert.Equal("bottom", schematic[9, 29, 9].Properties["type"]);
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[10, 28, 9].Identifier);
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[8, 28, 8].Identifier);
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[10, 28, 8].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[10, 28, 9].Identifier);
+        Assert.Equal("top", schematic[10, 28, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[8, 28, 8].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[10, 28, 8].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 28, 8].Identifier);
         Assert.Equal("top", schematic[9, 28, 8].Properties["type"]);
-        Assert.Equal(Minecraft.Blocks.OakSign, schematic[9, 28, 7].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 28, 7].Identifier);
         Assert.Equal(Minecraft.Blocks.Dispenser, schematic[8, 28, 9].Identifier);
         Assert.Equal("east", schematic[8, 28, 9].Properties["facing"]);
         var waterBucket = Assert.Single(schematic.GetItems(8, 28, 9));
@@ -82,7 +86,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.BrewingStand, schematic[6, 32, 16].Identifier);
         Assert.Single(schematic.GetItems(6, 32, 16));
 
-        // Simulation wireline + button (1, 29, 9): activates water immediately (1 rt) and Infestation dispenser 5 seconds later (51 rt = +50 rt)
+        // Simulation wireline + button (1, 29, 9): activates water immediately (1 rt) and Infestation dispenser 5+ seconds later (13 x 4 rt = 52 rt)
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[1, 28, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.StoneButton, schematic[1, 29, 9].Identifier);
         Assert.Equal("floor", schematic[1, 29, 9].Properties["face"]);
@@ -93,9 +97,15 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[7, 28, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Repeater, schematic[3, 28, 10].Identifier);
         Assert.Equal("4", schematic[3, 28, 10].Properties["delay"]);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[9, 28, 14].Identifier);
+        Assert.Equal("4", schematic[9, 28, 14].Properties["delay"]);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[10, 28, 14].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[10, 28, 13].Identifier);
+        Assert.Equal("4", schematic[10, 28, 13].Properties["delay"]);
         Assert.Equal(Minecraft.Blocks.Repeater, schematic[10, 28, 11].Identifier);
-        Assert.Equal("3", schematic[10, 28, 11].Properties["delay"]);
-        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[10, 28, 10].Identifier);
+        Assert.Equal("4", schematic[10, 28, 11].Properties["delay"]);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[10, 28, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 28, 15].Identifier);
 
         Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[11, 25, 9].Identifier);
         Assert.Equal("true", schematic[11, 25, 9].Properties["open"]);

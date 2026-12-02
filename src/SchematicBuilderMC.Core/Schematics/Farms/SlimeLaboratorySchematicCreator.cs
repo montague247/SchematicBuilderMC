@@ -184,26 +184,20 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
         BlockState bottomQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Bottom);
 
-        // Floor & exit chute at podY: top slabs keep the 0.5-block floor sealed while letting silverfish drop off at z = CenterZ - 2
-        for (int z = CenterZ - 2; z <= CenterZ; z++)
-        {
-            builder.SetBlock(CenterX, podY, z, topQuartzSlab);
-        }
+        // Floor & open exit gates at podY: top slab holds Allays above the 0.5-block floor while open fence gates
+        // on the north and east sides let spawned silverfish fall straight into the water funnel below.
+        builder.SetBlock(CenterX, podY, CenterZ, topQuartzSlab);
+        builder.SetBlock(CenterX, podY, CenterZ - 1, Minecraft.Blocks.OakFenceGate.WithFacing("south").WithOpen(true));
+        builder.SetBlock(CenterX + 1, podY, CenterZ, Minecraft.Blocks.OakFenceGate.WithFacing("west").WithOpen(true));
 
         // Activatable Allay damage chamber at podRoofY: starts dry (Air) so Allays only drown while water is dispensed.
-        // West dispenser places/retracts 1 WaterBucket; east dispenser sprays Splash Potion of Infestation;
-        // north top slab (0.5-tall opening < 0.6 Allay height) + glass sides + OakSign stop water while silverfish exit.
+        // West dispenser places/retracts 1 WaterBucket; south dispenser sprays Splash Potion of Infestation;
+        // north and east top slabs (0.5-tall opening < 0.6 Allay height) contain Allays while letting silverfish exit.
         builder.SetBlock(CenterX, podRoofY, CenterZ, Minecraft.Blocks.Air);
         builder.SetBlock(CenterX, podCeilingY, CenterZ, bottomQuartzSlab);
 
         builder.SetBlock(CenterX, podRoofY, CenterZ - 1, topQuartzSlab);
-        builder.SetBlock(CenterX - 1, podRoofY, CenterZ - 1, Minecraft.Blocks.Glass);
-        builder.SetBlock(CenterX + 1, podRoofY, CenterZ - 1, Minecraft.Blocks.Glass);
-        builder.SetBlock(
-            CenterX,
-            podRoofY,
-            CenterZ - 2,
-            Minecraft.Blocks.OakSign.WithProperty("rotation", "0").WithWaterlogged(false));
+        builder.SetBlock(CenterX + 1, podRoofY, CenterZ, topQuartzSlab);
 
         // Water bucket dispenser (west, facing east) + floor button on top to manually toggle water
         builder.SetBlock(CenterX - 1, podRoofY, CenterZ, Minecraft.Blocks.Dispenser.FacingEast());
@@ -221,10 +215,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, podRoofY, infestationDispenserZ, Minecraft.Blocks.Dispenser.FacingNorth());
         PlaceInfestationPotionSupply(builder, podRoofY, infestationDispenserZ);
 
-        // Replacement solid/glass east side (keeps X = CenterX + 2 TNT drop column unobstructed)
-        builder.SetBlock(CenterX + 1, podRoofY, CenterZ, Minecraft.Blocks.Glass);
-
-        // Simulation wireline + button (west end at 1, podRoofY + 1, 9): triggers WaterBucket immediately and Infestation 5.0 seconds later
+        // Simulation wireline + button (west end at 1, podRoofY + 1, 9): triggers WaterBucket immediately and Infestation ~5 seconds later
         PlaceAllayActivationWireline(builder, podY, podRoofY);
 
         for (int i = 0; i < AllayCount; i++)
@@ -289,8 +280,9 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
 
         // Exterior quartz support shelf at y = podY (outside X = 5..13, Z = 5..13 quartz wall)
-        builder.Fill(1, podY, 9, 4, podY, 14, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(4, podY, 14, 11, podY, 15, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(1, podY, CenterZ, 4, podY, CenterZ, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(3, podY, 10, 4, podY, 13, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(3, podY, 14, 10, podY, 14, Minecraft.Blocks.QuartzBlock);
 
         // Elevated interior slab supports at y = podY (above corner water streams at fenceGateY)
         builder.SetBlock(6, podY, CenterZ, topQuartzSlab);
@@ -308,29 +300,26 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(6, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         builder.SetBlock(7, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
 
-        // 5.0-second delayed branch (51 rt total - 1 rt on water branch = 50 rt / 100 gt):
-        // South along x = 3 -> east along z = 14 -> around z = 15 -> north along x = 10 through wall (10, podRoofY, 13) -> Infestation Dispenser (9, podRoofY, 10)
+        // 5-second delayed branch (13 x 4 rt = 52 rt total, +51 rt after water deploys):
+        // South along x = 3 -> east along z = 14 -> north along x = 10 through wall (10, podRoofY, 13) -> strong-powered QuartzBlock (10, podRoofY, 10) -> Infestation Dispenser (9, podRoofY, 10)
         for (int z = 10; z <= 13; z++)
         {
             CircuitLayout.SetRepeater(builder, new BlockPosition(3, podRoofY, z), Direction.South, delay: 4);
         }
 
         builder.SetBlock(3, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
-        for (int x = 4; x <= 7; x++)
+        for (int x = 4; x <= 9; x++)
         {
             CircuitLayout.SetRepeater(builder, new BlockPosition(x, podRoofY, 14), Direction.East, delay: 4);
         }
 
-        builder.SetBlock(8, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
-        builder.SetBlock(8, podRoofY, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(9, podRoofY, 15), Direction.East, delay: 4);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 15), Direction.East, delay: 4);
-        builder.SetBlock(11, podRoofY, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        builder.SetBlock(11, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 14), Direction.North, delay: 4);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 12), Direction.North, delay: 4);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 11), Direction.North, delay: 3);
-        builder.SetBlock(10, podRoofY, 10, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        builder.SetBlock(10, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        for (int z = 11; z <= 13; z++)
+        {
+            CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, z), Direction.North, delay: 4);
+        }
+
+        builder.SetBlock(10, podRoofY, 10, Minecraft.Blocks.QuartzBlock);
     }
 
     private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
