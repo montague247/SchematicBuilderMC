@@ -268,16 +268,17 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     }
 
     /// <summary>
-    /// Places a tripwire + north-facing observer at the minimal height above the cobwebs, two RS-NOR latches,
-    /// and a one-shot Etho hopper clock on the upper quartz deck so passing silverfish start a single timer cycle
-    /// that fires the dispenser upon completion and ignores further triggers until finished.
+    /// Places a tripwire + north-facing observer at the minimal height above the cobwebs, an RS-NOR start latch,
+    /// and a classic 2-wide sticky-piston Etho hopper clock on the upper quartz deck so passing silverfish start
+    /// a single timer cycle that fires the dispenser upon completion and ignores further triggers until finished.
     /// </summary>
     private void PlaceSilverfishTimerCircuit(SchematicBuilder builder, int y, int observerY)
     {
         int timerItemCount = GetTimerItemCount();
+        int compASignal = CalculateContainerComparatorSignal(timerItemCount);
 
-        // Ensure solid quartz support beneath the hopper clock, latches, and interlock bridges at y = chamberBottomY
-        builder.Fill(4, y - 1, 13, 17, y - 1, 18, Minecraft.Blocks.QuartzBlock);
+        // Ensure solid quartz support beneath the hopper clock, latch, and finish logic at y = chamberBottomY
+        builder.Fill(4, y - 1, 12, 17, y - 1, 17, Minecraft.Blocks.QuartzBlock);
 
         // Silverfish detector: pass-through tripwire above top cobweb + observer looking north at it
         builder.SetBlock(
@@ -295,7 +296,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, observerY, CenterZ + 1), Direction.North);
         builder.SetBlock(CenterX, observerY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
 
-        // Signal bridge underneath the observer block (9, observerY, 11) -> (9..14, 20, 11) -> 3-tick pulse stretcher (15, 20, 11) -> (16, 20, 11) -> (17, 19, 11) -> Latch1 SET (17, y, 10)
+        // Signal bridge underneath the observer block (9, observerY, 11) -> (9..14, y+2, 11) -> 3-tick pulse stretcher (15, y+2, 11) -> (16, y+2, 11) -> (17, y+1, 11) -> Latch1 SET (17, y, 10)
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
         for (int x = CenterX; x <= 14; x++)
         {
@@ -308,9 +309,14 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(16, y + 1, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
         builder.SetBlock(16, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         builder.SetBlock(17, y, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(17, y + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        builder.SetBlock(
+            17,
+            y + 1,
+            CenterZ + 2,
+            CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: false)
+                .WithProperty("west", "up"));
 
-        // Latch1 (X = 14..17, Z = 9..10): ignores re-triggers while running and unlocks Hopper A when set
+        // Latch1 (X = 14..17, Z = 9..10): locks Hopper A while idle, ignores re-triggers while running, and unlocks Hopper A when set
         PlaceRsNorLatch(
             builder,
             startX: 14,
@@ -322,11 +328,9 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(14, y, 11, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 13));
         builder.SetBlock(14, y, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 12));
 
-        // 15-second one-shot hopper clock (X = 10..17, Z = 13..18): Hopper A at x = 14 holds timerItemCount items, Hopper B at x = 13.
-        // Subtract-mode comparators at (11, y, 15) and (16, y, 15) guarantee Piston B extends iff (Comp B && !Comp A) and Piston A extends iff (Comp A && !Comp B),
-        // so the clock toggles cleanly even for 1..22 items (signal strength 1) without stalling on extended piston heads.
+        // 15-second one-shot sticky-piston Etho hopper clock (X = 11..16, Z = 13..15): Hopper A at x = 14 holds timerItemCount items, Hopper B at x = 13
         builder.SetBlock(11, y, 13, Minecraft.Blocks.QuartzBlock);
-        CircuitLayout.SetComparator(builder, new BlockPosition(12, y, 13), Direction.West);
+        SetComparatorWithOutput(builder, new BlockPosition(12, y, 13), Direction.West, outputSignal: 0);
         CircuitLayout.SetHopper(builder, new BlockPosition(13, y, 13), Direction.East, enabled: false);
         CircuitLayout.SetHopper(
             builder,
@@ -334,94 +338,48 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             Direction.West,
             enabled: false,
             CircuitLayout.CreateItemStacks(Minecraft.Items.Cobblestone, timerItemCount, maxSlots: 5));
-        CircuitLayout.SetComparator(builder, new BlockPosition(15, y, 13), Direction.East, powered: true);
+        SetComparatorWithOutput(builder, new BlockPosition(15, y, 13), Direction.East, outputSignal: compASignal);
         builder.SetBlock(16, y, 13, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(17, y, 13, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
 
-        builder.SetBlock(10, y, 13, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: true));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(10, y, 14), Direction.South, delay: 3);
-        builder.SetPiston(12, y, 14, Direction.East, sticky: false);
+        // Piston A (x = 15) starts extended pushing its sticky head at x = 14 against the RedstoneBlock at x = 13 (locking Hopper B)
+        builder.SetBlock(16, y, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true, power: compASignal));
+        builder.SetPiston(15, y, 14, Direction.West, sticky: true, extended: true);
+        builder.SetBlock(
+            14,
+            y,
+            14,
+            Minecraft.Blocks.PistonHead
+                .WithFacing("west")
+                .WithProperty("type", "sticky")
+                .WithProperty("short", "false"));
         builder.SetBlock(13, y, 14, Minecraft.Blocks.RedstoneBlock);
-        builder.SetPiston(15, y, 14, Direction.West, sticky: false);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(17, y, 14), Direction.South, powered: true);
+        builder.SetPiston(12, y, 14, Direction.East, sticky: true);
 
-        builder.SetBlock(10, y, 15, Minecraft.Blocks.QuartzBlock);
-        CircuitLayout.SetComparator(builder, new BlockPosition(11, y, 15), Direction.East, subtractMode: true);
-        builder.SetBlock(12, y, 15, Minecraft.Blocks.QuartzBlock);
+        // 7-tick repeater chain (4 + 3 ticks = 14 gt) delays Piston B retraction so Latch1 relocks Hopper A at x = 14 before RedstoneBlock leaves (14, y, 14)
+        CircuitLayout.SetRepeater(builder, new BlockPosition(11, y, 14), Direction.South, delay: 4);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(11, y, 15), Direction.East, delay: 3);
+        builder.SetBlock(12, y, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+
+        // Return-phase detector (!S at 14, y, 17): turns OFF once RedstoneBlock moves to (14, y, 14) during the second half-cycle
         CircuitLayout.SetRepeater(builder, new BlockPosition(14, y, 15), Direction.South);
-        builder.SetBlock(15, y, 15, Minecraft.Blocks.QuartzBlock);
-        CircuitLayout.SetComparator(builder, new BlockPosition(16, y, 15), Direction.West, subtractMode: true, powered: true);
-        builder.SetBlock(17, y, 15, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(14, y, 16, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(14, y, 17, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.South).WithLit(true));
+        builder.SetBlock(13, y, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true, power: 15));
+        builder.SetBlock(12, y, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true, power: 14));
+        builder.SetBlock(11, y, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true, power: 13));
+        builder.SetBlock(10, y, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true, power: 12));
+        builder.SetBlock(9, y, 17, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false, power: 11));
+        builder.SetBlock(9, y, 16, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 10));
+        builder.SetBlock(9, y, 15, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 9));
+        builder.SetBlock(9, y, 14, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false, power: 8));
 
-        // Comp A interlock -> side of Piston B subtract comparator (11, y, 16) via Y = 19..20 bridge
-        builder.SetBlock(17, y + 1, 15, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: false, west: true));
-        builder.SetBlock(16, y + 1, 15, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(16, y + 2, 15, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        for (int x = 14; x <= 15; x++)
-        {
-            builder.SetBlock(x, y + 1, 15, topSlab);
-            builder.SetBlock(x, y + 2, 15, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        }
-        builder.SetBlock(13, y + 1, 15, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(13, y + 2, 15, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
-        builder.SetBlock(13, y, 16, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(13, y + 1, 16, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        builder.SetBlock(12, y, 16, Minecraft.Blocks.QuartzBlock);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(12, y + 1, 16), Direction.West, powered: true);
-        builder.SetBlock(11, y + 1, 16, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(11, y, 16, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: false, power: 15));
+        // Finish NOR gate (!CompB && S) at (9, y, 13) + torch (8, y, 13) -> pulses when Hopper B empties before Piston B retracts
+        builder.SetBlock(10, y, 13, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(9, y, 13, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(8, y, 13, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(false));
 
-        // Comp B interlock -> side of Piston A subtract comparator (16, y, 16) via Z = 18 bridge
-        builder.SetBlock(10, y + 1, 15, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: false));
-        builder.SetBlock(10, y + 1, 16, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(10, y + 2, 16, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
-        builder.SetBlock(10, y + 1, 17, topSlab);
-        builder.SetBlock(10, y + 2, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
-        builder.SetBlock(10, y + 1, 18, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(10, y + 2, 18, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
-        builder.SetBlock(11, y, 18, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(11, y + 1, 18, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        for (int x = 12; x <= 15; x++)
-        {
-            builder.SetBlock(x, y, 18, topSlab);
-            builder.SetBlock(x, y + 1, 18, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        }
-        builder.SetBlock(16, y, 18, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(16, y + 1, 18, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        builder.SetBlock(16, y, 17, topSlab);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(16, y + 1, 17), Direction.North);
-        builder.SetBlock(16, y + 1, 16, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(16, y, 16, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: false));
-
-        // Latch2 (X = 6..9, Z = 16..17): records arrival of redstone block at x = 14 during the return half-cycle
-        builder.SetBlock(14, y, 16, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: true, west: false));
-        builder.SetBlock(14, y, 17, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        builder.SetBlock(13, y, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        builder.SetBlock(12, y, 17, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: false, west: false).WithProperty("west", "up"));
-        builder.SetBlock(11, y, 17, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(11, y + 1, 17, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        builder.SetBlock(10, y, 17, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: false, west: true).WithProperty("east", "up"));
-        PlaceRsNorLatch(
-            builder,
-            startX: 6,
-            y: y,
-            startZ: 16,
-            litTorchOnMaxZ: false,
-            wireSet: CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: true),
-            wireReset: CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: true, power: 15));
-        builder.SetBlock(6, y, 15, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false, power: 14));
-        builder.SetBlock(7, y, 15, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true, power: 13));
-        builder.SetBlock(8, y, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true, power: 12));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(8, y, 14), Direction.North, powered: true);
-
-        // Finish NOR gate (8, y, 13) + west torch (7, y, 13) -> pulses when Comparator B drops after second half-cycle
-        CircuitLayout.SetRepeater(builder, new BlockPosition(9, y, 13), Direction.West);
-        builder.SetBlock(8, y, 13, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(7, y, 13, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(false));
-
-        // Finish branch 1: triggers dispenser (9, y, 10) and resets Latch1 via diode repeaters (10, y, 12) and (13, y, 10)
-        builder.SetBlock(7, y, 12, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
-        builder.SetBlock(8, y, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        // Finish outputs: triggers dispenser (9, y, 10) and resets Latch1 via diode repeaters (10, y, 12) and (13, y, 10)
+        builder.SetBlock(8, y, 12, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
         builder.SetBlock(9, y, 12, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: true));
         CircuitLayout.SetRepeater(builder, new BlockPosition(9, y, 11), Direction.North);
         CircuitLayout.SetRepeater(builder, new BlockPosition(10, y, 12), Direction.East);
@@ -430,17 +388,29 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(11, y, 10, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
         builder.SetBlock(12, y, 10, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         CircuitLayout.SetRepeater(builder, new BlockPosition(13, y, 10), Direction.East);
+    }
 
-        // Finish branch 2: resets Latch2 via diode repeater (5, y, 17)
-        builder.SetBlock(6, y, 13, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: false, west: true));
-        builder.SetBlock(5, y, 13, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
-        builder.SetBlock(4, y, 13, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
-        for (int z = 14; z <= 16; z++)
+    private static void SetComparatorWithOutput(SchematicBuilder builder, BlockPosition position, Direction signalDirection, int outputSignal)
+    {
+        CircuitLayout.SetComparator(builder, position, signalDirection, subtractMode: false, powered: outputSignal > 0);
+        builder.AddBlockEntity(new BlockEntity(
+            Minecraft.BlockEntities.Comparator,
+            position,
+            new NbtCompound("Data")
+            {
+                new NbtInt("OutputSignal", outputSignal)
+            }));
+    }
+
+    private static int CalculateContainerComparatorSignal(int totalItems, int maxStackSize = 64, int slotCount = 5)
+    {
+        if (totalItems <= 0)
         {
-            builder.SetBlock(4, y, z, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+            return 0;
         }
-        builder.SetBlock(4, y, 17, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(5, y, 17), Direction.East);
+
+        double fullness = (double)totalItems / (slotCount * maxStackSize);
+        return Math.Clamp(1 + (int)Math.Floor(fullness * 14.0), 1, 15);
     }
 
     private static void PlaceRsNorLatch(
