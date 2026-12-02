@@ -12,8 +12,9 @@ namespace SchematicBuilderMC.Schematics.Farms;
 
 /// <summary>
 /// Builds a silverfish-and-oozing slime laboratory farm with either a TNT duper or magma killing floor,
-/// an observer above the top cobweb that starts a one-shot 15-second hopper clock timer to fire the dispenser,
-/// and configurable Splash Potion of Oozing supply.
+/// an Allay infestation chamber with a 5-second activation wireline, a tripwire-and-observer detector driving a
+/// one-shot Etho hopper clock (default 45 seconds) for Splash Potion of Oozing, configurable <see cref="PotionBrewerSchematicCreator"/>
+/// supplies, optional <see cref="LightBlockId"/> edge lighting, and a default Slime Block auto-crafter basement.
 /// </summary>
 public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 {
@@ -27,6 +28,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     private const int UpperPlatformHalfSize = 3; // 7x7 square around (CenterX, CenterZ)
     private const int CobwebChamberHeight = 3;
     private const int DefaultChamberHeight = CobwebChamberHeight + 1; // Clears minimal observer/tripwire layer beneath the watered platform
+    private const int AutoCrafterBasementHeight = 2;
     private const int PotionBrewerHeight = 7;
     private const int PotionBrewerStartX = 1;
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
@@ -42,6 +44,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public const int MaxAllaysPerBlock = 24;
 
     private static readonly (int Dx, int Dz)[] ChamberWallOffsets = [(1, 0), (-1, 0), (0, -1), (0, 1)];
+    private static readonly int[] ReferenceCrafterDisabledSlots = [0, 1, 2, 3, 4, 5, 6, 7];
 
     /// <summary>
     /// Killing mechanism used for spawned slimes (default <see cref="SlimeLaboratoryType.Tnt"/>).
@@ -78,6 +81,36 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public int AllayCount { get; set; } = DefaultAllayCount;
 
     /// <summary>
+    /// Includes an automatic <see cref="Minecraft.Blocks.Crafter"/> contraption below the collecting hopper
+    /// that crafts collected slime balls directly into slime blocks (default <c>true</c>).
+    /// </summary>
+    public bool IncludeAutoCrafter { get; set; } = true;
+
+    /// <summary>
+    /// Optional solid light block placed along the bottom perimeter edges of the slime cylinder and
+    /// the silverfish spawning chamber (default <see cref="Minecraft.Blocks.VerdantFroglight"/>; <c>null</c> disables lighting).
+    /// </summary>
+    public string? LightBlockId { get; set; } = Minecraft.Blocks.VerdantFroglight;
+
+    /// <summary>
+    /// Configures <see cref="LaboratoryType"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithLaboratoryType(SlimeLaboratoryType laboratoryType)
+    {
+        LaboratoryType = laboratoryType;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures <see cref="CylinderHeight"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithCylinderHeight(int cylinderHeight)
+    {
+        CylinderHeight = cylinderHeight;
+        return this;
+    }
+
+    /// <summary>
     /// Configures <see cref="PotionMode"/> and returns this creator instance.
     /// </summary>
     public SlimeLaboratorySchematicCreator WithPotionMode(SlimeLaboratoryPotionMode potionMode)
@@ -96,6 +129,15 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     }
 
     /// <summary>
+    /// Configures <see cref="TimerDuration"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithTimerDuration(TimeSpan timerDuration)
+    {
+        TimerDuration = timerDuration;
+        return this;
+    }
+
+    /// <summary>
     /// Configures <see cref="AllayCount"/> and returns this creator instance.
     /// </summary>
     public SlimeLaboratorySchematicCreator WithAllayCount(int allayCount)
@@ -104,11 +146,30 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         return this;
     }
 
+    /// <summary>
+    /// Configures <see cref="IncludeAutoCrafter"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithAutoCrafter(bool includeAutoCrafter = true)
+    {
+        IncludeAutoCrafter = includeAutoCrafter;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures <see cref="LightBlockId"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithLightBlock(string? lightBlockId)
+    {
+        LightBlockId = lightBlockId;
+        return this;
+    }
+
     public override SchematicBuilder Create()
     {
         ValidateConfiguration();
 
-        int topLayerY = CylinderHeight + 1;
+        int baseY = IncludeAutoCrafter ? AutoCrafterBasementHeight : 0;
+        int topLayerY = baseY + CylinderHeight + 1;
         int chamberBottomY = topLayerY + 1;
         int observerY = chamberBottomY + CobwebChamberHeight;
         int cobwebTopY = observerY - 1;
@@ -126,7 +187,12 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             .WithAuthor("Dirk Helbig")
             .WithDescription("A slime laboratory schematic to produce slimes");
 
-        PlaceBaseAndCylinder(builder, topLayerY);
+        if (IncludeAutoCrafter)
+        {
+            PlaceAutoCrafterBasement(builder);
+        }
+
+        PlaceBaseAndCylinder(builder, baseY, topLayerY);
         PlaceKillingChamber(builder, topLayerY, chamberBottomY, cobwebTopY, chamberTopY);
         PlaceUpperQuartzPlatform(builder, platformY);
         PlaceAllaySlabContraption(builder, platformY + 1);
@@ -139,12 +205,12 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         }
 
         // Center hopper must be set after any magma floor circle so collection remains unobstructed.
-        builder.SetBlock(CenterX, 0, CenterZ, Minecraft.Blocks.Hopper.FacingDown());
+        CircuitLayout.SetHopper(builder, new BlockPosition(CenterX, baseY, CenterZ), Direction.Down);
 
         return builder;
     }
 
-    private static void PlaceUpperQuartzPlatform(SchematicBuilder builder, int platformY)
+    private void PlaceUpperQuartzPlatform(SchematicBuilder builder, int platformY)
     {
         int minX = CenterX - UpperPlatformHalfSize;
         int maxX = CenterX + UpperPlatformHalfSize;
@@ -159,13 +225,15 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int wallMinZ = minZ - 1;
         int wallMaxZ = maxZ + 1;
         int wallTopY = platformY + 3;
-
-        builder.Fill(wallMinX, platformY, wallMinZ, wallMaxX, wallTopY, wallMinZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(wallMinX, platformY, wallMaxZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(wallMinX, platformY, wallMinZ, wallMinX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(wallMaxX, platformY, wallMinZ, wallMaxX, wallTopY, wallMaxZ, Minecraft.Blocks.QuartzBlock);
-
         int waterY = platformY + 1;
+
+        FillWallPerimeter(builder, wallMinX, wallMaxX, wallMinZ, wallMaxZ, platformY, wallTopY, Minecraft.Blocks.QuartzBlock);
+
+        if (LightBlockId != null)
+        {
+            FillWallPerimeter(builder, wallMinX, wallMaxX, wallMinZ, wallMaxZ, waterY, waterY, LightBlockId);
+        }
+
         builder.SetBlock(CenterX, waterY, CenterZ, Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true));
 
         var waterSource = Minecraft.Blocks.Water.WithLevel(0);
@@ -208,7 +276,6 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             podRoofY,
             CenterZ,
             new ItemStack(Minecraft.Items.WaterBucket, count: 1, slot: 0));
-        CircuitLayout.SetButton(builder, new BlockPosition(CenterX - 1, podCeilingY, CenterZ), BlockFace.Floor, Direction.West);
 
         // Splash Potion of Infestation dispenser (south, facing north) + optional PotionBrewer supply
         int infestationDispenserZ = CenterZ + 1;
@@ -234,40 +301,25 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 break;
 
             case SlimeLaboratoryPotionMode.Filled:
-                ItemStack[] infestationPotions = CreateSplashPotion("minecraft:infested").ToItemStacks(DispenserSlotCount, count: 1);
-                builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, CenterX, podRoofY, dispenserZ, infestationPotions);
+                FillDispenserWithSplashPotion(builder, CenterX, podRoofY, dispenserZ, "minecraft:infested");
                 break;
 
             case SlimeLaboratoryPotionMode.PotionBrewer:
                 int brewerY = podRoofY + 1;
                 int brewerZ = 15;
-                var infestationBrewer = new PotionBrewerSchematicCreator
-                {
-                    Facing = Direction.East,
-                    Recipe = "infested",
-                    PotionItemId = Minecraft.Items.SplashPotion
-                };
-                builder.Create(infestationBrewer, PotionBrewerStartX, brewerY, brewerZ);
+                builder.Create(CreateSplashPotionBrewer("infested"), PotionBrewerStartX, brewerY, brewerZ);
 
-                BlockState eastHopper = Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingEast();
-                for (int x = PotionBrewerOutputHopperX + 1; x <= CenterX; x++)
+                for (int x = PotionBrewerOutputHopperX + 1; x < CenterX; x++)
                 {
-                    BlockState pipe = x == CenterX
-                        ? Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingNorth()
-                        : eastHopper;
-                    builder.SetBlock(x, brewerY, brewerZ, pipe);
-                    builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, x, brewerY, brewerZ);
+                    CircuitLayout.SetHopper(builder, new BlockPosition(x, brewerY, brewerZ), Direction.East);
                 }
 
-                BlockState northHopper = Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingNorth();
-                for (int z = brewerZ - 1; z > dispenserZ; z--)
+                for (int z = brewerZ; z > dispenserZ; z--)
                 {
-                    builder.SetBlock(CenterX, brewerY, z, northHopper);
-                    builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, CenterX, brewerY, z);
+                    CircuitLayout.SetHopper(builder, new BlockPosition(CenterX, brewerY, z), Direction.North);
                 }
 
-                builder.SetBlock(CenterX, brewerY, dispenserZ, Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingDown());
-                builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, CenterX, brewerY, dispenserZ);
+                CircuitLayout.SetHopper(builder, new BlockPosition(CenterX, brewerY, dispenserZ), Direction.Down);
                 break;
 
             default:
@@ -322,9 +374,44 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(10, podRoofY, 10, Minecraft.Blocks.QuartzBlock);
     }
 
-    private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
+    private static void PlaceAutoCrafterBasement(SchematicBuilder builder)
     {
         builder.SetCircle(CenterX, 0, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
+
+        // Main crafter directly below the collecting hopper (CenterX, baseY = 2, CenterZ):
+        // all 9 slots enabled so 9 slime balls compact directly into 1 slime block and eject downward.
+        SetConfiguredCrafter(builder, CenterX, 1, CenterZ, "down_north", Array.Empty<int>());
+
+        // Subtract comparator (output = 9 - 8 = 1 only when all 9 slots hold >= 1 slime ball)
+        CircuitLayout.SetComparator(builder, new BlockPosition(10, 1, CenterZ), Direction.East, subtractMode: true);
+        CircuitLayout.SetComparator(builder, new BlockPosition(10, 1, 10), Direction.North, subtractMode: false);
+        SetConfiguredCrafter(builder, 10, 1, 11, "north_up", ReferenceCrafterDisabledSlots);
+
+        // Pulse-and-reset loop around the north-east side back into the main crafter
+        CircuitLayout.SetRepeater(builder, new BlockPosition(11, 1, CenterZ), Direction.East, delay: 1);
+        builder.SetBlock(12, 1, CenterZ, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(12, 1, 8, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        builder.SetBlock(11, 1, 8, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(10, 1, 8, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: false));
+        builder.SetBlock(10, 1, 7, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        builder.SetBlock(9, 1, 7, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX, 1, 8), Direction.South, delay: 1);
+
+        // Output hopper line (y = 0) piping crafted slime blocks south into an accessible double chest
+        for (int z = CenterZ; z <= 16; z++)
+        {
+            CircuitLayout.SetHopper(builder, new BlockPosition(CenterX, 0, z), Direction.South);
+        }
+
+        builder.SetBlock(8, 0, 17, Minecraft.Blocks.Chest.FacingSouth().WithType("right"));
+        builder.SetContainer(Minecraft.Blocks.Chest, Minecraft.BlockEntities.Chest, 8, 0, 17);
+        builder.SetBlock(CenterX, 0, 17, Minecraft.Blocks.Chest.FacingSouth().WithType("left"));
+        builder.SetContainer(Minecraft.Blocks.Chest, Minecraft.BlockEntities.Chest, CenterX, 0, 17);
+    }
+
+    private void PlaceBaseAndCylinder(SchematicBuilder builder, int baseY, int topLayerY)
+    {
+        builder.SetCircle(CenterX, baseY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
 
         var gradient = new BlockGradient(
             [Minecraft.Blocks.LimeStainedGlass, Minecraft.Blocks.GreenStainedGlass],
@@ -333,14 +420,20 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             true,
             42);
 
-        builder.SetCylinder(CenterX, 1, CenterZ, Radius, CylinderHeight, gradient, filled: false);
-        builder.SetCylinderWater(CenterX, 1, CenterZ, Radius);
-        builder.SetCylinderBase(CenterX, 1, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
-        builder.SetCylinderTop(CenterX, 1 + CylinderHeight - 2, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
+        builder.SetCylinder(CenterX, baseY + 1, CenterZ, Radius, CylinderHeight, gradient, filled: false);
+        builder.SetCylinderWater(CenterX, baseY + 1, CenterZ, Radius);
+        builder.SetCylinderBase(CenterX, baseY + 1, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
+        builder.SetCylinderTop(CenterX, baseY + 1 + CylinderHeight - 2, CenterZ, Radius, 2, 2, Minecraft.Blocks.DeepslateBricks);
 
         if (LaboratoryType == SlimeLaboratoryType.Magma)
         {
-            builder.SetCircle(CenterX, 0, CenterZ, Radius, Minecraft.Blocks.MagmaBlock);
+            int magmaRadius = LightBlockId == null ? Radius : Radius - 1;
+            builder.SetCircle(CenterX, baseY, CenterZ, magmaRadius, Minecraft.Blocks.MagmaBlock);
+        }
+
+        if (LightBlockId != null)
+        {
+            builder.SetCircle(CenterX, baseY + 1, CenterZ, Radius, LightBlockId, filled: false);
         }
 
         builder.SetCircle(CenterX, topLayerY, CenterZ, BaseWidth + Radius, Minecraft.Blocks.QuartzBlock);
@@ -374,24 +467,15 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 break;
 
             case SlimeLaboratoryPotionMode.Filled:
-                ItemStack[] potions = CreateSplashPotion("minecraft:oozing").ToItemStacks(DispenserSlotCount, count: 1);
-                builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, CenterX, chamberBottomY, dispenserZ, potions);
+                FillDispenserWithSplashPotion(builder, CenterX, chamberBottomY, dispenserZ, "minecraft:oozing");
                 break;
 
             case SlimeLaboratoryPotionMode.PotionBrewer:
-                var potionBrewer = new PotionBrewerSchematicCreator
-                {
-                    Facing = Direction.East,
-                    Recipe = "oozing",
-                    PotionItemId = Minecraft.Items.SplashPotion
-                };
-                builder.Create(potionBrewer, PotionBrewerStartX, chamberBottomY, dispenserZ);
+                builder.Create(CreateSplashPotionBrewer("oozing"), PotionBrewerStartX, chamberBottomY, dispenserZ);
 
-                BlockState eastHopper = Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingEast();
                 for (int x = PotionBrewerOutputHopperX + 1; x < CenterX; x++)
                 {
-                    builder.SetBlock(x, chamberBottomY, dispenserZ, eastHopper);
-                    builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, x, chamberBottomY, dispenserZ);
+                    CircuitLayout.SetHopper(builder, new BlockPosition(x, chamberBottomY, dispenserZ), Direction.East);
                 }
                 break;
 
@@ -430,7 +514,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, observerY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
 
         // Signal bridge underneath the observer output block (9, observerY, 11) -> top-slab wire (9..12, y+2, 11) -> (12, y+2, 12) above sticky piston (12, y+1, 13)
-        BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
+        BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
         for (int x = CenterX; x <= 12; x++)
         {
             builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
@@ -472,6 +556,48 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(13, y + 1, 13, Minecraft.Blocks.RedstoneBlock);
         builder.SetPiston(15, y + 1, 13, Direction.West, sticky: false);
         builder.SetBlock(16, y + 1, 13, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: true, west: true));
+    }
+
+    private static void FillWallPerimeter(
+        SchematicBuilder builder,
+        int minX,
+        int maxX,
+        int minZ,
+        int maxZ,
+        int minY,
+        int maxY,
+        string blockId)
+    {
+        builder.Fill(minX, minY, minZ, maxX, maxY, minZ, blockId);
+        builder.Fill(minX, minY, maxZ, maxX, maxY, maxZ, blockId);
+        builder.Fill(minX, minY, minZ, minX, maxY, maxZ, blockId);
+        builder.Fill(maxX, minY, minZ, maxX, maxY, maxZ, blockId);
+    }
+
+    private static void SetConfiguredCrafter(SchematicBuilder builder, int x, int y, int z, string orientation, int[] disabledSlots)
+    {
+        builder.SetBlock(
+            x,
+            y,
+            z,
+            Minecraft.Blocks.Crafter
+                .WithProperty("orientation", orientation)
+                .WithProperty("crafting", "false")
+                .WithProperty("triggered", "false"));
+        builder.SetCrafter(x, y, z, disabledSlots);
+    }
+
+    private static PotionBrewerSchematicCreator CreateSplashPotionBrewer(string recipe) => new()
+    {
+        Facing = Direction.East,
+        Recipe = recipe,
+        PotionItemId = Minecraft.Items.SplashPotion
+    };
+
+    private static void FillDispenserWithSplashPotion(SchematicBuilder builder, int x, int y, int z, string potionId)
+    {
+        ItemStack[] potions = CreateSplashPotion(potionId).ToItemStacks(DispenserSlotCount, count: 1);
+        builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, x, y, z, potions);
     }
 
     private static void SetComparatorWithOutput(SchematicBuilder builder, BlockPosition position, Direction signalDirection, int outputSignal)
@@ -536,6 +662,11 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         if (!Enum.IsDefined(InfestationPotionMode))
         {
             throw new ArgumentOutOfRangeException(nameof(InfestationPotionMode), InfestationPotionMode, "Unsupported infestation potion supply mode.");
+        }
+
+        if (LightBlockId != null)
+        {
+            CircuitLayout.ValidateBlockId(LightBlockId, nameof(LightBlockId));
         }
 
         if (CylinderHeight < 4)
