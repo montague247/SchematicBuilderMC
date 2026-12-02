@@ -374,7 +374,6 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX - 5, podY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
         builder.Fill(CenterX - 10, podY, CenterZ, CenterX - 5, podY, CenterZ, Minecraft.Blocks.QuartzBlock);
         builder.Fill(CenterX - 6, podY, CenterZ - 6, CenterX - 6, podY, CenterZ - 3, Minecraft.Blocks.QuartzBlock);
-        builder.Fill(CenterX - 5, podY, CenterZ - 6, CenterX - 5, podY, CenterZ - 5, Minecraft.Blocks.QuartzBlock);
         builder.SetBlock(CenterX - 3, podY, CenterZ, topQuartzSlab);
         builder.SetBlock(CenterX - 2, podY, CenterZ, topQuartzSlab);
         builder.Fill(CenterX - 3, podY, CenterZ + 2, CenterX - 1, podY, CenterZ + 2, topQuartzSlab);
@@ -390,7 +389,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 .WithProperty("north", "up")
                 .WithProperty("south", "up"));
         CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 7, podRoofY, CenterZ), Direction.East, delay: 1);
-        builder.SetBlock(CenterX - 6, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(CenterX - 6, podRoofY, CenterZ, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: true));
         CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podRoofY, CenterZ), Direction.East, delay: 1);
         builder.SetBlock(CenterX - 3, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         builder.SetBlock(CenterX - 2, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
@@ -413,8 +412,8 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 1, podRoofY, CenterZ + 2), Direction.East, delay: 1);
         builder.SetBlock(CenterX, podRoofY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
 
-        // Water-retraction clock (CenterX - 6, CenterZ - 7 .. CenterZ - 2):
-        // full round-trip duration = InfestationEffectDuration + InfestationDelay (180s + 15s = 195s -> 244 items at 16 gt/item)
+        // Water-retraction clock (CenterX - 6, CenterZ - 7 .. CenterZ - 1):
+        // runs for InfestationEffectDuration + InfestationDelay (180s + 15s = 195s -> 244 items) and retracts water via torch (CenterX - 6, podRoofY, CenterZ - 1)
         for (int z = CenterZ - 3; z <= CenterZ - 1; z++)
         {
             builder.SetBlock(CenterX - 8, podRoofY, z, Minecraft.Blocks.QuartzBlock);
@@ -436,30 +435,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             damageClockItems,
             damageClockSignal,
             Minecraft.Items.QuartzBlock);
-
-        // Falling-edge pulse on Hopper B emptying (t = 195.2s) -> re-triggers WaterBucket Dispenser without touching Hopper A's 97.6s halfway point
-        builder.SetBlock(CenterX - 5, podRoofY, CenterZ - 7, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.East).WithLit(true));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podRoofY, CenterZ - 6), Direction.South, delay: 1, powered: true);
-        builder.Fill(CenterX - 5, podRoofY, CenterZ - 5, CenterX - 5, podRoofY, CenterZ - 1, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(CenterX - 4, podRoofY, CenterZ - 5, Minecraft.Blocks.QuartzBlock);
-
-        builder.SetBlock(CenterX - 5, podCeilingY, CenterZ - 5, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false, power: 15));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 4), Direction.South, delay: 1, powered: true);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 3), Direction.South, delay: 1, powered: true);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 2), Direction.South, delay: 1, powered: true);
-        SetComparatorWithOutput(builder, new BlockPosition(CenterX - 5, podCeilingY, CenterZ - 1), Direction.South, outputSignal: 0, subtractMode: true);
-
-        builder.SetBlock(CenterX - 4, podCeilingY, CenterZ - 5, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true, power: 14));
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 4, podCeilingY, CenterZ - 4), Direction.South, delay: 4, powered: true);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 4, podCeilingY, CenterZ - 3), Direction.South, delay: 2, powered: true);
-        CircuitLayout.SetRepeater(builder, new BlockPosition(CenterX - 4, podCeilingY, CenterZ - 2), Direction.South, delay: 1, powered: true);
-        builder.SetBlock(CenterX - 4, podCeilingY, CenterZ - 1, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true, power: 15));
-
-        builder.SetBlock(CenterX - 5, podCeilingY, CenterZ, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(CenterX - 5, podRoofY, CenterZ + 1, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(CenterX - 5, podCeilingY, CenterZ + 1, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        builder.SetBlock(CenterX - 6, podRoofY, CenterZ + 1, Minecraft.Blocks.QuartzBlock);
-        builder.SetBlock(CenterX - 6, podCeilingY, CenterZ + 1, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        builder.SetBlock(CenterX - 6, podRoofY, CenterZ - 1, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.South).WithLit(false));
     }
 
     private static void PlaceAutoCrafterBasement(SchematicBuilder builder)
