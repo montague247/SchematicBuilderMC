@@ -31,6 +31,16 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     private const int PotionBrewerStartX = 1;
     private const int PotionBrewerOutputHopperX = PotionBrewerStartX + 5;
 
+    /// <summary>
+    /// Default number of persistent Allays placed inside the waterlogged slab chamber.
+    /// </summary>
+    public const int DefaultAllayCount = 20;
+
+    /// <summary>
+    /// Maximum Allays allowed in the single-block chamber (matches Minecraft's default <c>max_entity_cramming</c> limit).
+    /// </summary>
+    public const int MaxAllaysPerBlock = 24;
+
     private static readonly (int Dx, int Dz)[] ChamberWallOffsets = [(1, 0), (-1, 0), (0, -1), (0, 1)];
 
     /// <summary>
@@ -56,11 +66,26 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public TimeSpan TimerDuration { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
+    /// Number of persistent Allays placed inside the waterlogged slab contraption above the center fence gate
+    /// (optional; default <c>20</c>, valid range <c>0</c>..<c>24</c> to prevent entity cramming in one block).
+    /// </summary>
+    public int AllayCount { get; set; } = DefaultAllayCount;
+
+    /// <summary>
     /// Configures <see cref="PotionMode"/> and returns this creator instance.
     /// </summary>
     public SlimeLaboratorySchematicCreator WithPotionMode(SlimeLaboratoryPotionMode potionMode)
     {
         PotionMode = potionMode;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures <see cref="AllayCount"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithAllayCount(int allayCount)
+    {
+        AllayCount = allayCount;
         return this;
     }
 
@@ -86,6 +111,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         PlaceBaseAndCylinder(builder, topLayerY);
         PlaceKillingChamber(builder, topLayerY, chamberBottomY, cobwebTopY, chamberTopY);
         PlaceUpperQuartzPlatform(builder, platformY);
+        PlaceAllaySlabContraption(builder, platformY + 1);
         PlaceDispenserAndPotionSupply(builder, chamberBottomY);
         PlaceSilverfishTimerCircuit(builder, chamberBottomY, observerY);
 
@@ -129,6 +155,36 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(maxX, waterY, minZ, waterSource);
         builder.SetBlock(minX, waterY, maxZ, waterSource);
         builder.SetBlock(maxX, waterY, maxZ, waterSource);
+    }
+
+    private void PlaceAllaySlabContraption(SchematicBuilder builder, int fenceGateY)
+    {
+        int podY = fenceGateY + 1;
+        int podRoofY = fenceGateY + 2;
+
+        // Waterlogged bottom slab on top of the open fence gate seals water below while holding Allays at y = podY + 0.5;
+        // surrounding top slabs stop water spread horizontally and leave 0.5-block side gaps under the top slab roof so
+        // 0.3-tall silverfish exit into the water pool while 0.6-tall Allays stay contained.
+        builder.SetBlock(
+            CenterX,
+            podY,
+            CenterZ,
+            Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Bottom).WithWaterlogged(true));
+
+        BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
+        foreach (var (dx, dz) in ChamberWallOffsets)
+        {
+            builder.SetBlock(CenterX + dx, podY, CenterZ + dz, topQuartzSlab);
+        }
+
+        builder.SetBlock(CenterX, podRoofY, CenterZ, topQuartzSlab);
+
+        for (int i = 0; i < AllayCount; i++)
+        {
+            builder.AddEntity(
+                new Entity(Minecraft.Entities.Allay, CenterX + 0.5, podY + 0.5, CenterZ + 0.5)
+                    .WithPersistenceRequired());
+        }
     }
 
     private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
@@ -234,16 +290,19 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         CircuitLayout.SetObserver(builder, new BlockPosition(CenterX, observerY, CenterZ + 1), Direction.North);
         builder.SetBlock(CenterX, observerY, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
 
-        // Signal bridge underneath the observer block (9, observerY, 11) -> (9..16, 20, 11) -> Latch1 SET (17, y, 10)
+        // Signal bridge underneath the observer block (9, observerY, 11) -> (9..15, 20, 11) -> 2-tick pulse stretcher (16, 20, 11) -> (17, 20, 11) -> (17, 19, 11) -> Latch1 SET (17, y, 10)
         BlockState topSlab = Minecraft.Blocks.QuartzSlab.WithSlabType("top");
-        for (int x = CenterX; x <= 16; x++)
+        for (int x = CenterX; x <= 15; x++)
         {
             builder.SetBlock(x, y + 1, CenterZ + 2, topSlab);
             builder.SetBlock(x, y + 2, CenterZ + 2, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         }
 
-        builder.SetBlock(17, y, CenterZ + 2, topSlab);
-        builder.SetBlock(17, y + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        builder.SetBlock(16, y + 1, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(16, y + 2, CenterZ + 2), Direction.East, delay: 2);
+        builder.SetBlock(17, y + 2, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(17, y, CenterZ + 2, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(17, y + 1, CenterZ + 2, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: false));
 
         // Latch1 (X = 14..17, Z = 9..10): ignores re-triggers while running and unlocks Hopper A when set
         PlaceRsNorLatch(
@@ -298,15 +357,15 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(8, y, 13, Minecraft.Blocks.QuartzBlock);
         builder.SetBlock(7, y, 13, Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.West).WithLit(false));
 
-        // Finish branch 1: triggers dispenser (9, y, 10) and resets Latch1 via diode repeater (13, y, 10)
+        // Finish branch 1: triggers dispenser (9, y, 10) and resets Latch1 via diode repeaters (10, y, 12) and (13, y, 10)
         builder.SetBlock(7, y, 12, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
         builder.SetBlock(8, y, 12, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         builder.SetBlock(9, y, 12, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: true));
         CircuitLayout.SetRepeater(builder, new BlockPosition(9, y, 11), Direction.North);
-        builder.SetBlock(10, y, 12, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
-        builder.SetBlock(10, y, 11, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
-        builder.SetBlock(10, y, 10, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
-        builder.SetBlock(11, y, 10, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(10, y, 12), Direction.East);
+        builder.SetBlock(11, y, 12, Minecraft.Blocks.QuartzBlock);
+        builder.SetBlock(11, y, 11, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: false));
+        builder.SetBlock(11, y, 10, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: false));
         builder.SetBlock(12, y, 10, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
         CircuitLayout.SetRepeater(builder, new BlockPosition(13, y, 10), Direction.East);
 
@@ -353,7 +412,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
 
     private static void PlaceTntMechanism(SchematicBuilder builder, int chamberTopY)
     {
-        int tntDropX = CenterX + 1;
+        int tntDropX = CenterX + 2;
         int tntDropZ = CenterZ;
 
         builder.SetBlock(tntDropX, chamberTopY, tntDropZ, Minecraft.Blocks.Air);
@@ -389,6 +448,14 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         if (TimerDuration <= TimeSpan.Zero || TimerDuration > TimeSpan.FromSeconds(256))
         {
             throw new ArgumentOutOfRangeException(nameof(TimerDuration), TimerDuration, "TimerDuration must be greater than 0 and at most 256 seconds.");
+        }
+
+        if (AllayCount < 0 || AllayCount > MaxAllaysPerBlock)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(AllayCount),
+                AllayCount,
+                $"AllayCount must be between 0 and {MaxAllaysPerBlock} to prevent entity cramming inside one block.");
         }
     }
 

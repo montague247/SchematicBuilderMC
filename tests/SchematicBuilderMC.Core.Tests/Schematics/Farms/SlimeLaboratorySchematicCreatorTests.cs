@@ -47,8 +47,28 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[13, 28, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 28, 5].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 28, 13].Identifier);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[10, 25, 9].Identifier);
-        Assert.Equal("true", schematic[10, 25, 9].Properties["open"]);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 9].Identifier);
+        Assert.Equal("bottom", schematic[9, 27, 9].Properties["type"]);
+        Assert.Equal("true", schematic[9, 27, 9].Properties["waterlogged"]);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[8, 27, 9].Identifier);
+        Assert.Equal("top", schematic[8, 27, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[10, 27, 9].Identifier);
+        Assert.Equal("top", schematic[10, 27, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 8].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 28, 9].Identifier);
+        Assert.Equal("top", schematic[9, 28, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[11, 25, 9].Identifier);
+        Assert.Equal("true", schematic[11, 25, 9].Properties["open"]);
+        var allays = schematic.Entities.Where(e => e.Id == Minecraft.Entities.Allay).ToList();
+        Assert.Equal(SlimeLaboratorySchematicCreator.DefaultAllayCount, allays.Count);
+        Assert.All(allays, a =>
+        {
+            Assert.Equal(9.5, a.X);
+            Assert.Equal(27.5, a.Y);
+            Assert.Equal(9.5, a.Z);
+            Assert.True(a.PersistenceRequired);
+        });
         Assert.Equal(Minecraft.Blocks.Air, schematic[4, 25, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[14, 25, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Air, schematic[9, 26, 11].Identifier);
@@ -62,6 +82,13 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 20, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[12, 20, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 19, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[16, 19, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[16, 20, 11].Identifier);
+        Assert.Equal("2", schematic[16, 20, 11].Properties["delay"]);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[17, 20, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[17, 18, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[17, 19, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[10, 18, 12].Identifier);
 
         // Silverfish tripwire + observer kept at minimal position (y = 21 above cobweb), 15s hopper clock (19 items), and dispenser trigger repeater
         Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
@@ -171,20 +198,21 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.All(schematic.GetItems(5, 23, 11), item => Assert.Equal(Minecraft.Items.SlimeBlock, item.Id));
         Assert.All(schematic.GetItems(4, 23, 11), item => Assert.Equal(Minecraft.Items.Gunpowder, item.Id));
         Assert.All(schematic.GetItems(3, 23, 11), item => Assert.Equal(Minecraft.Items.NetherWart, item.Id));
-        Assert.Equal(3, schematic.Entities.Count);
+        Assert.Equal(3, schematic.Entities.Count(e => e.Id == Minecraft.Entities.ItemFrame));
+        Assert.Equal(SlimeLaboratorySchematicCreator.DefaultAllayCount, schematic.Entities.Count(e => e.Id == Minecraft.Entities.Allay));
 
         if (laboratoryType == SlimeLaboratoryType.Tnt)
         {
-            Assert.Equal(Minecraft.Blocks.Air, schematic[10, 24, 9].Identifier);
-            Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[10, 25, 9].Identifier);
-            Assert.Equal("true", schematic[10, 25, 9].Properties["open"]);
-            Assert.Equal(Minecraft.Blocks.DioriteWall, schematic[10, 24, 10].Identifier);
-            Assert.Equal(Minecraft.Blocks.Tnt, schematic[10, 31, 8].Identifier);
+            Assert.Equal(Minecraft.Blocks.Air, schematic[11, 24, 9].Identifier);
+            Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[11, 25, 9].Identifier);
+            Assert.Equal("true", schematic[11, 25, 9].Properties["open"]);
+            Assert.Equal(Minecraft.Blocks.DioriteWall, schematic[11, 24, 10].Identifier);
+            Assert.Equal(Minecraft.Blocks.Tnt, schematic[11, 31, 8].Identifier);
         }
         else
         {
             Assert.Equal(Minecraft.Blocks.MagmaBlock, schematic[9, 0, 10].Identifier);
-            Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[10, 25, 9].Identifier);
+            Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[11, 25, 9].Identifier);
         }
     }
 
@@ -201,6 +229,39 @@ public sealed class SlimeLaboratorySchematicCreatorTests
             new SlimeLaboratorySchematicCreator { TimerDuration = TimeSpan.Zero }.Build());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SlimeLaboratorySchematicCreator { TimerDuration = TimeSpan.FromSeconds(257) }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { AllayCount = -1 }.Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlimeLaboratorySchematicCreator { AllayCount = SlimeLaboratorySchematicCreator.MaxAllaysPerBlock + 1 }.Build());
+    }
+
+    [Fact]
+    public void Build_WithOptionalAllayCount_PlacesRequestedAllaysUpToBlockCrammingLimit()
+    {
+        var emptyAllays = new SlimeLaboratorySchematicCreator()
+            .WithPotionMode(SlimeLaboratoryPotionMode.Empty)
+            .WithAllayCount(0)
+            .Build();
+
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, emptyAllays[9, 24, 9].Identifier);
+        Assert.Equal("true", emptyAllays[9, 24, 9].Properties["waterlogged"]);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, emptyAllays[9, 25, 9].Identifier);
+        Assert.Equal("top", emptyAllays[9, 25, 9].Properties["type"]);
+        Assert.Empty(emptyAllays.Entities);
+
+        var maxAllays = new SlimeLaboratorySchematicCreator()
+            .WithPotionMode(SlimeLaboratoryPotionMode.Empty)
+            .WithAllayCount(SlimeLaboratorySchematicCreator.MaxAllaysPerBlock)
+            .Build();
+
+        Assert.Equal(24, maxAllays.Entities.Count);
+        Assert.All(maxAllays.Entities, e =>
+        {
+            Assert.Equal(Minecraft.Entities.Allay, e.Id);
+            Assert.Equal(9.5, e.X);
+            Assert.Equal(24.5, e.Y);
+            Assert.Equal(9.5, e.Z);
+        });
     }
 
     [Fact]
