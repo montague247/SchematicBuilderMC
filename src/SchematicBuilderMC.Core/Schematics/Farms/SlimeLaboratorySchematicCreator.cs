@@ -1,3 +1,5 @@
+using Charon;
+using fNbt;
 using SchematicBuilderMC.Builder;
 using SchematicBuilderMC.Enums;
 using SchematicBuilderMC.Extensions;
@@ -58,10 +60,16 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public SlimeLaboratoryPotionMode PotionMode { get; set; } = SlimeLaboratoryPotionMode.PotionBrewer;
 
     /// <summary>
-    /// Delay timer duration before the dispenser triggers once silverfish pass the sensor (default <c>15</c> seconds).
+    /// Controls whether the upper Allay Splash Potion of Infestation dispenser starts empty, pre-filled,
+    /// or connected to an automatic <see cref="PotionBrewerSchematicCreator"/> (default <see cref="SlimeLaboratoryPotionMode.PotionBrewer"/>).
+    /// </summary>
+    public SlimeLaboratoryPotionMode InfestationPotionMode { get; set; } = SlimeLaboratoryPotionMode.PotionBrewer;
+
+    /// <summary>
+    /// Delay timer duration before the dispenser triggers once silverfish pass the sensor (default <c>45</c> seconds).
     /// Further sensor triggers are ignored until the timer cycle completes.
     /// </summary>
-    public TimeSpan TimerDuration { get; set; } = TimeSpan.FromSeconds(15);
+    public TimeSpan TimerDuration { get; set; } = TimeSpan.FromSeconds(45);
 
     /// <summary>
     /// Number of persistent Allays placed inside the waterlogged slab contraption above the center fence gate
@@ -75,6 +83,15 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     public SlimeLaboratorySchematicCreator WithPotionMode(SlimeLaboratoryPotionMode potionMode)
     {
         PotionMode = potionMode;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures <see cref="InfestationPotionMode"/> and returns this creator instance.
+    /// </summary>
+    public SlimeLaboratorySchematicCreator WithInfestationPotionMode(SlimeLaboratoryPotionMode potionMode)
+    {
+        InfestationPotionMode = potionMode;
         return this;
     }
 
@@ -98,7 +115,10 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         int chamberHeight = PotionMode == SlimeLaboratoryPotionMode.PotionBrewer ? PotionBrewerHeight : DefaultChamberHeight;
         int chamberTopY = chamberBottomY + chamberHeight - 1;
         int platformY = chamberTopY + 1;
-        int height = platformY + 8;
+        int baseHeight = platformY + 8;
+        int height = InfestationPotionMode == SlimeLaboratoryPotionMode.PotionBrewer
+            ? Math.Max(baseHeight, platformY + 4 + PotionBrewerHeight)
+            : baseHeight;
 
         var builder = SchematicBuilder.Create(Width, height, Length, Rotation)
             .WithOffset(0, 0, 0)
@@ -176,7 +196,6 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         builder.SetBlock(CenterX, podRoofY, CenterZ, Minecraft.Blocks.Air);
         builder.SetBlock(CenterX, podCeilingY, CenterZ, bottomQuartzSlab);
 
-        builder.SetBlock(CenterX, podRoofY, CenterZ + 1, Minecraft.Blocks.Glass);
         builder.SetBlock(CenterX, podRoofY, CenterZ - 1, topQuartzSlab);
         builder.SetBlock(CenterX - 1, podRoofY, CenterZ - 1, Minecraft.Blocks.Glass);
         builder.SetBlock(CenterX + 1, podRoofY, CenterZ - 1, Minecraft.Blocks.Glass);
@@ -186,7 +205,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             CenterZ - 2,
             Minecraft.Blocks.OakSign.WithProperty("rotation", "0").WithWaterlogged(false));
 
-        // Water bucket dispenser (west, facing east) + stone button to toggle drowning water on/off
+        // Water bucket dispenser (west, facing east) + floor button on top to manually toggle water
         builder.SetBlock(CenterX - 1, podRoofY, CenterZ, Minecraft.Blocks.Dispenser.FacingEast());
         builder.SetContainer(
             Minecraft.Blocks.Dispenser,
@@ -195,19 +214,18 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
             podRoofY,
             CenterZ,
             new ItemStack(Minecraft.Items.WaterBucket, count: 1, slot: 0));
-        CircuitLayout.SetButton(builder, new BlockPosition(CenterX - 2, podRoofY, CenterZ), BlockFace.Wall, Direction.West);
+        CircuitLayout.SetButton(builder, new BlockPosition(CenterX - 1, podCeilingY, CenterZ), BlockFace.Floor, Direction.West);
 
-        // Splash Potion of Infestation dispenser (east, facing west) + stone button to apply Infested to the Allays
-        builder.SetBlock(CenterX + 1, podRoofY, CenterZ, Minecraft.Blocks.Dispenser.FacingWest());
-        ItemStack[] infestationPotions = CreateSplashPotion("minecraft:infested").ToItemStacks(DispenserSlotCount, count: 1);
-        builder.SetContainer(
-            Minecraft.Blocks.Dispenser,
-            Minecraft.BlockEntities.Dispenser,
-            CenterX + 1,
-            podRoofY,
-            CenterZ,
-            infestationPotions);
-        CircuitLayout.SetButton(builder, new BlockPosition(CenterX + 2, podRoofY, CenterZ), BlockFace.Wall, Direction.East);
+        // Splash Potion of Infestation dispenser (south, facing north) + optional PotionBrewer supply
+        int infestationDispenserZ = CenterZ + 1;
+        builder.SetBlock(CenterX, podRoofY, infestationDispenserZ, Minecraft.Blocks.Dispenser.FacingNorth());
+        PlaceInfestationPotionSupply(builder, podRoofY, infestationDispenserZ);
+
+        // Replacement solid/glass east side (keeps X = CenterX + 2 TNT drop column unobstructed)
+        builder.SetBlock(CenterX + 1, podRoofY, CenterZ, Minecraft.Blocks.Glass);
+
+        // Simulation wireline + button (west end at 1, podRoofY + 1, 9): triggers WaterBucket immediately and Infestation 5.0 seconds later
+        PlaceAllayActivationWireline(builder, podY, podRoofY);
 
         for (int i = 0; i < AllayCount; i++)
         {
@@ -215,6 +233,104 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 new Entity(Minecraft.Entities.Allay, CenterX + 0.5, podRoofY + 0.2, CenterZ + 0.5)
                     .WithPersistenceRequired());
         }
+    }
+
+    private void PlaceInfestationPotionSupply(SchematicBuilder builder, int podRoofY, int dispenserZ)
+    {
+        switch (InfestationPotionMode)
+        {
+            case SlimeLaboratoryPotionMode.Empty:
+                break;
+
+            case SlimeLaboratoryPotionMode.Filled:
+                ItemStack[] infestationPotions = CreateSplashPotion("minecraft:infested").ToItemStacks(DispenserSlotCount, count: 1);
+                builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, CenterX, podRoofY, dispenserZ, infestationPotions);
+                break;
+
+            case SlimeLaboratoryPotionMode.PotionBrewer:
+                int brewerY = podRoofY + 1;
+                int brewerZ = 15;
+                var infestationBrewer = new PotionBrewerSchematicCreator
+                {
+                    Facing = Direction.East,
+                    Recipe = "infested",
+                    PotionItemId = Minecraft.Items.SplashPotion
+                };
+                builder.Create(infestationBrewer, PotionBrewerStartX, brewerY, brewerZ);
+
+                BlockState eastHopper = Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingEast();
+                for (int x = PotionBrewerOutputHopperX + 1; x <= CenterX; x++)
+                {
+                    BlockState pipe = x == CenterX
+                        ? Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingNorth()
+                        : eastHopper;
+                    builder.SetBlock(x, brewerY, brewerZ, pipe);
+                    builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, x, brewerY, brewerZ);
+                }
+
+                BlockState northHopper = Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingNorth();
+                for (int z = brewerZ - 1; z > dispenserZ; z--)
+                {
+                    builder.SetBlock(CenterX, brewerY, z, northHopper);
+                    builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, CenterX, brewerY, z);
+                }
+
+                builder.SetBlock(CenterX, brewerY, dispenserZ, Minecraft.Blocks.Hopper.WithProperty("enabled", "true").FacingDown());
+                builder.SetContainer(Minecraft.Blocks.Hopper, Minecraft.BlockEntities.Hopper, CenterX, brewerY, dispenserZ);
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(InfestationPotionMode), InfestationPotionMode, null);
+        }
+    }
+
+    private static void PlaceAllayActivationWireline(SchematicBuilder builder, int podY, int podRoofY)
+    {
+        BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
+
+        // Exterior quartz support shelf at y = podY (outside X = 5..13, Z = 5..13 quartz wall)
+        builder.Fill(1, podY, 9, 4, podY, 14, Minecraft.Blocks.QuartzBlock);
+        builder.Fill(4, podY, 14, 11, podY, 15, Minecraft.Blocks.QuartzBlock);
+
+        // Elevated interior slab supports at y = podY (above corner water streams at fenceGateY)
+        builder.SetBlock(6, podY, CenterZ, topQuartzSlab);
+        builder.SetBlock(7, podY, CenterZ, topQuartzSlab);
+        builder.SetBlock(10, podY, 10, topQuartzSlab);
+        builder.SetBlock(10, podY, 11, topQuartzSlab);
+        builder.SetBlock(10, podY, 12, topQuartzSlab);
+
+        // Simulation button at west end of wireline (1, podRoofY + 1, 9) -> triggers WaterBucket Dispenser (8, podRoofY, 9) immediately (1 rt)
+        builder.SetBlock(1, podRoofY, CenterZ, Minecraft.Blocks.QuartzBlock);
+        CircuitLayout.SetButton(builder, new BlockPosition(1, podRoofY + 1, CenterZ), BlockFace.Floor, Direction.West);
+        builder.SetBlock(2, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(3, podRoofY, CenterZ, CircuitLayout.CreateWire(Direction.East, north: false, east: true, south: true, west: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(4, podRoofY, CenterZ), Direction.East, delay: 1);
+        builder.SetBlock(6, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+        builder.SetBlock(7, podRoofY, CenterZ, CircuitLayout.CreateAxisWire(Direction.East, alignedWithForwardAxis: true));
+
+        // 5.0-second delayed branch (51 rt total - 1 rt on water branch = 50 rt / 100 gt):
+        // South along x = 3 -> east along z = 14 -> around z = 15 -> north along x = 10 through wall (10, podRoofY, 13) -> Infestation Dispenser (9, podRoofY, 10)
+        for (int z = 10; z <= 13; z++)
+        {
+            CircuitLayout.SetRepeater(builder, new BlockPosition(3, podRoofY, z), Direction.South, delay: 4);
+        }
+
+        builder.SetBlock(3, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        for (int x = 4; x <= 7; x++)
+        {
+            CircuitLayout.SetRepeater(builder, new BlockPosition(x, podRoofY, 14), Direction.East, delay: 4);
+        }
+
+        builder.SetBlock(8, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        builder.SetBlock(8, podRoofY, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: true, south: false, west: false));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(9, podRoofY, 15), Direction.East, delay: 4);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 15), Direction.East, delay: 4);
+        builder.SetBlock(11, podRoofY, 15, CircuitLayout.CreateWire(Direction.East, north: true, east: false, south: false, west: true));
+        builder.SetBlock(11, podRoofY, 14, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
+        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 14), Direction.North, delay: 4);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 12), Direction.North, delay: 4);
+        CircuitLayout.SetRepeater(builder, new BlockPosition(10, podRoofY, 11), Direction.North, delay: 3);
+        builder.SetBlock(10, podRoofY, 10, CircuitLayout.CreateWire(Direction.East, north: false, east: false, south: true, west: true));
     }
 
     private void PlaceBaseAndCylinder(SchematicBuilder builder, int topLayerY)
@@ -426,6 +542,11 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         if (!Enum.IsDefined(PotionMode))
         {
             throw new ArgumentOutOfRangeException(nameof(PotionMode), PotionMode, "Unsupported potion supply mode.");
+        }
+
+        if (!Enum.IsDefined(InfestationPotionMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(InfestationPotionMode), InfestationPotionMode, "Unsupported infestation potion supply mode.");
         }
 
         if (CylinderHeight < 4)
