@@ -48,22 +48,42 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 28, 5].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 28, 13].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 9].Identifier);
-        Assert.Equal("bottom", schematic[9, 27, 9].Properties["type"]);
-        Assert.Equal("true", schematic[9, 27, 9].Properties["waterlogged"]);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[8, 27, 9].Identifier);
-        Assert.Equal("top", schematic[8, 27, 9].Properties["type"]);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[10, 27, 9].Identifier);
-        Assert.Equal("top", schematic[10, 27, 9].Properties["type"]);
+        Assert.Equal("top", schematic[9, 27, 9].Properties["type"]);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 8].Identifier);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 10].Identifier);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 28, 9].Identifier);
-        Assert.Equal("top", schematic[9, 28, 9].Properties["type"]);
-        Assert.Equal("true", schematic[9, 28, 9].Properties["waterlogged"]);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[8, 28, 9].Identifier);
-        Assert.Equal("true", schematic[8, 28, 9].Properties["open"]);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[10, 28, 9].Identifier);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 28, 8].Identifier);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[9, 28, 10].Identifier);
+        Assert.Equal("top", schematic[9, 27, 8].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 27, 7].Identifier);
+        Assert.Equal("top", schematic[9, 27, 7].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[9, 28, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 29, 9].Identifier);
+        Assert.Equal("bottom", schematic[9, 29, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[9, 28, 10].Identifier);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[8, 28, 8].Identifier);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[10, 28, 8].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 28, 8].Identifier);
+        Assert.Equal("top", schematic[9, 28, 8].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.OakSign, schematic[9, 28, 7].Identifier);
+        Assert.Equal(Minecraft.Blocks.Dispenser, schematic[8, 28, 9].Identifier);
+        Assert.Equal("east", schematic[8, 28, 9].Properties["facing"]);
+        var waterBucket = Assert.Single(schematic.GetItems(8, 28, 9));
+        Assert.Equal(Minecraft.Items.WaterBucket, waterBucket.Id);
+        Assert.Equal(1, waterBucket.Count);
+        Assert.Equal(Minecraft.Blocks.StoneButton, schematic[7, 28, 9].Identifier);
+        Assert.Equal("wall", schematic[7, 28, 9].Properties["face"]);
+        Assert.Equal("west", schematic[7, 28, 9].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.Dispenser, schematic[10, 28, 9].Identifier);
+        Assert.Equal("west", schematic[10, 28, 9].Properties["facing"]);
+        var infestationItems = schematic.GetItems(10, 28, 9);
+        Assert.Equal(9, infestationItems.Count);
+        Assert.All(infestationItems, item =>
+        {
+            Assert.Equal(Minecraft.Items.SplashPotion, item.Id);
+            Assert.Equal(1, item.Count);
+            Assert.NotNull(item.CustomData);
+            Assert.Equal("minecraft:infested", item.CustomData["Potion"]?.StringValue);
+        });
+        Assert.Equal(Minecraft.Blocks.StoneButton, schematic[11, 28, 9].Identifier);
+        Assert.Equal("wall", schematic[11, 28, 9].Properties["face"]);
+        Assert.Equal("east", schematic[11, 28, 9].Properties["facing"]);
         Assert.Equal(Minecraft.Blocks.OakFenceGate, schematic[11, 25, 9].Identifier);
         Assert.Equal("true", schematic[11, 25, 9].Properties["open"]);
         var allays = schematic.Entities.Where(e => e.Id == Minecraft.Entities.Allay).ToList();
@@ -71,7 +91,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.All(allays, a =>
         {
             Assert.Equal(9.5, a.X);
-            Assert.Equal(27.5, a.Y);
+            Assert.Equal(28.2, a.Y);
             Assert.Equal(9.5, a.Z);
             Assert.True(a.PersistenceRequired);
         });
@@ -266,11 +286,14 @@ public sealed class SlimeLaboratorySchematicCreatorTests
             .Build();
 
         Assert.Equal(Minecraft.Blocks.QuartzSlab, emptyAllays[9, 24, 9].Identifier);
-        Assert.Equal("true", emptyAllays[9, 24, 9].Properties["waterlogged"]);
-        Assert.Equal(Minecraft.Blocks.QuartzSlab, emptyAllays[9, 25, 9].Identifier);
-        Assert.Equal("top", emptyAllays[9, 25, 9].Properties["type"]);
-        Assert.Equal("true", emptyAllays[9, 25, 9].Properties["waterlogged"]);
-        Assert.Equal(Minecraft.Blocks.OakFenceGate, emptyAllays[8, 25, 9].Identifier);
+        Assert.Equal("top", emptyAllays[9, 24, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.Air, emptyAllays[9, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, emptyAllays[9, 26, 9].Identifier);
+        Assert.Equal("bottom", emptyAllays[9, 26, 9].Properties["type"]);
+        Assert.Equal(Minecraft.Blocks.Dispenser, emptyAllays[8, 25, 9].Identifier);
+        Assert.Equal(Minecraft.Items.WaterBucket, Assert.Single(emptyAllays.GetItems(8, 25, 9)).Id);
+        Assert.Equal(Minecraft.Blocks.Dispenser, emptyAllays[10, 25, 9].Identifier);
+        Assert.Equal(9, emptyAllays.GetItems(10, 25, 9).Count);
         Assert.Empty(emptyAllays.Entities);
 
         var customAllays = new SlimeLaboratorySchematicCreator()
@@ -283,7 +306,7 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         {
             Assert.Equal(Minecraft.Entities.Allay, e.Id);
             Assert.Equal(9.5, e.X);
-            Assert.Equal(24.5, e.Y);
+            Assert.Equal(25.2, e.Y);
             Assert.Equal(9.5, e.Z);
         });
     }

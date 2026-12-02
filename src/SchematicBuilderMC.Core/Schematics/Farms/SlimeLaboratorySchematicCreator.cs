@@ -1,5 +1,3 @@
-using Charon;
-using fNbt;
 using SchematicBuilderMC.Builder;
 using SchematicBuilderMC.Enums;
 using SchematicBuilderMC.Extensions;
@@ -161,30 +159,60 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
     {
         int podY = fenceGateY + 1;
         int podRoofY = fenceGateY + 2;
-
-        // Waterlogged bottom and top slabs keep Allay eyes fully submerged at all Y positions (drowning damage -> Infested spawns)
-        // while surrounding top slabs (at podY) and open fence gates (at podRoofY) contain water and 0.6-tall Allays inside the
-        // 0.5-block side gaps, allowing 0.3-tall silverfish to exit into the water pool.
-        builder.SetBlock(
-            CenterX,
-            podY,
-            CenterZ,
-            Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Bottom).WithWaterlogged(true));
+        int podCeilingY = fenceGateY + 3;
 
         BlockState topQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Top);
-        BlockState openFenceGate = Minecraft.Blocks.OakFenceGate.WithFacing("north").WithOpen(true);
-        foreach (var (dx, dz) in ChamberWallOffsets)
+        BlockState bottomQuartzSlab = Minecraft.Blocks.QuartzSlab.WithSlabType(SlabType.Bottom);
+
+        // Floor & exit chute at podY: top slabs keep the 0.5-block floor sealed while letting silverfish drop off at z = CenterZ - 2
+        for (int z = CenterZ - 2; z <= CenterZ; z++)
         {
-            builder.SetBlock(CenterX + dx, podY, CenterZ + dz, topQuartzSlab);
-            builder.SetBlock(CenterX + dx, podRoofY, CenterZ + dz, openFenceGate);
+            builder.SetBlock(CenterX, podY, z, topQuartzSlab);
         }
 
-        builder.SetBlock(CenterX, podRoofY, CenterZ, topQuartzSlab.WithWaterlogged(true));
+        // Activatable Allay damage chamber at podRoofY: starts dry (Air) so Allays only drown while water is dispensed.
+        // West dispenser places/retracts 1 WaterBucket; east dispenser sprays Splash Potion of Infestation;
+        // north top slab (0.5-tall opening < 0.6 Allay height) + glass sides + OakSign stop water while silverfish exit.
+        builder.SetBlock(CenterX, podRoofY, CenterZ, Minecraft.Blocks.Air);
+        builder.SetBlock(CenterX, podCeilingY, CenterZ, bottomQuartzSlab);
+
+        builder.SetBlock(CenterX, podRoofY, CenterZ + 1, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX, podRoofY, CenterZ - 1, topQuartzSlab);
+        builder.SetBlock(CenterX - 1, podRoofY, CenterZ - 1, Minecraft.Blocks.Glass);
+        builder.SetBlock(CenterX + 1, podRoofY, CenterZ - 1, Minecraft.Blocks.Glass);
+        builder.SetBlock(
+            CenterX,
+            podRoofY,
+            CenterZ - 2,
+            Minecraft.Blocks.OakSign.WithProperty("rotation", "0").WithWaterlogged(false));
+
+        // Water bucket dispenser (west, facing east) + stone button to toggle drowning water on/off
+        builder.SetBlock(CenterX - 1, podRoofY, CenterZ, Minecraft.Blocks.Dispenser.FacingEast());
+        builder.SetContainer(
+            Minecraft.Blocks.Dispenser,
+            Minecraft.BlockEntities.Dispenser,
+            CenterX - 1,
+            podRoofY,
+            CenterZ,
+            new ItemStack(Minecraft.Items.WaterBucket, count: 1, slot: 0));
+        CircuitLayout.SetButton(builder, new BlockPosition(CenterX - 2, podRoofY, CenterZ), BlockFace.Wall, Direction.West);
+
+        // Splash Potion of Infestation dispenser (east, facing west) + stone button to apply Infested to the Allays
+        builder.SetBlock(CenterX + 1, podRoofY, CenterZ, Minecraft.Blocks.Dispenser.FacingWest());
+        ItemStack[] infestationPotions = CreateSplashPotion("minecraft:infested").ToItemStacks(DispenserSlotCount, count: 1);
+        builder.SetContainer(
+            Minecraft.Blocks.Dispenser,
+            Minecraft.BlockEntities.Dispenser,
+            CenterX + 1,
+            podRoofY,
+            CenterZ,
+            infestationPotions);
+        CircuitLayout.SetButton(builder, new BlockPosition(CenterX + 2, podRoofY, CenterZ), BlockFace.Wall, Direction.East);
 
         for (int i = 0; i < AllayCount; i++)
         {
             builder.AddEntity(
-                new Entity(Minecraft.Entities.Allay, CenterX + 0.5, podY + 0.5, CenterZ + 0.5)
+                new Entity(Minecraft.Entities.Allay, CenterX + 0.5, podRoofY + 0.2, CenterZ + 0.5)
                     .WithPersistenceRequired());
         }
     }
@@ -241,7 +269,7 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
                 break;
 
             case SlimeLaboratoryPotionMode.Filled:
-                ItemStack[] potions = CreateSplashPotionOfOozing().ToItemStacks(DispenserSlotCount, count: 1);
+                ItemStack[] potions = CreateSplashPotion("minecraft:oozing").ToItemStacks(DispenserSlotCount, count: 1);
                 builder.SetContainer(Minecraft.Blocks.Dispenser, Minecraft.BlockEntities.Dispenser, CenterX, chamberBottomY, dispenserZ, potions);
                 break;
 
@@ -419,13 +447,13 @@ public sealed class SlimeLaboratorySchematicCreator : SchematicCreator
         }
     }
 
-    private static ItemStack CreateSplashPotionOfOozing() =>
+    private static ItemStack CreateSplashPotion(string potionId) =>
         new(
             Minecraft.Items.SplashPotion,
             count: 1,
             slot: 0,
             customData: new NbtCompound("tag")
             {
-                new NbtString("Potion", "minecraft:oozing")
+                new NbtString("Potion", potionId)
             });
 }
