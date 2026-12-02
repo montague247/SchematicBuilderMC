@@ -87,50 +87,44 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[9, 21, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 20, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[12, 20, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[12, 20, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 19, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[15, 19, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[15, 20, 11].Identifier);
-        Assert.Equal("3", schematic[15, 20, 11].Properties["delay"]);
-        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[16, 19, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[16, 20, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.Air, schematic[17, 20, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[17, 18, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[17, 19, 11].Identifier);
-        Assert.Equal("up", schematic[17, 19, 11].Properties["west"]);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[10, 18, 12].Identifier);
-        Assert.Equal(Minecraft.Blocks.StickyPiston, schematic[12, 18, 14].Identifier);
-        Assert.Equal("false", schematic[12, 18, 14].Properties["extended"]);
-        Assert.Equal(Minecraft.Blocks.StickyPiston, schematic[15, 18, 14].Identifier);
-        Assert.Equal("true", schematic[15, 18, 14].Properties["extended"]);
-        Assert.Equal(Minecraft.Blocks.PistonHead, schematic[14, 18, 14].Identifier);
-        Assert.Equal("sticky", schematic[14, 18, 14].Properties["type"]);
-        Assert.Equal(Minecraft.Blocks.Comparator, schematic[15, 18, 13].Identifier);
-        Assert.Equal("true", schematic[15, 18, 13].Properties["powered"]);
-        var compAEntity = schematic.GetBlockEntity(15, 18, 13);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[12, 19, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[12, 19, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.StickyPiston, schematic[12, 19, 13].Identifier);
+        Assert.Equal("east", schematic[12, 19, 13].Properties["facing"]);
+        Assert.Equal("false", schematic[12, 19, 13].Properties["extended"]);
+        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[13, 19, 13].Identifier);
+        Assert.Equal(Minecraft.Blocks.Piston, schematic[15, 19, 13].Identifier);
+        Assert.Equal("west", schematic[15, 19, 13].Properties["facing"]);
+        Assert.Equal("false", schematic[15, 19, 13].Properties["extended"]);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[11, 19, 13].Identifier);
+        Assert.Equal("1", schematic[11, 19, 13].Properties["power"]);
+        Assert.Equal(Minecraft.Blocks.Comparator, schematic[12, 18, 13].Identifier);
+        Assert.Equal("east", schematic[12, 18, 13].Properties["facing"]);
+        Assert.Equal("true", schematic[12, 18, 13].Properties["powered"]);
+        var compAEntity = schematic.GetBlockEntity(12, 18, 13);
         Assert.NotNull(compAEntity);
         Assert.Equal(1, compAEntity!.Data["OutputSignal"]!.IntValue);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[11, 18, 14].Identifier);
-        Assert.Equal("4", schematic[11, 18, 14].Properties["delay"]);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[11, 18, 15].Identifier);
-        Assert.Equal("3", schematic[11, 18, 15].Properties["delay"]);
-        Assert.Equal(Minecraft.Blocks.RedstoneWallTorch, schematic[8, 18, 13].Identifier);
-        Assert.Equal("false", schematic[8, 18, 13].Properties["lit"]);
-        Assert.Equal(Minecraft.Blocks.RedstoneWallTorch, schematic[14, 18, 17].Identifier);
-        Assert.Equal("true", schematic[14, 18, 17].Properties["lit"]);
+        Assert.Equal(Minecraft.Blocks.Comparator, schematic[15, 18, 13].Identifier);
+        Assert.Equal("west", schematic[15, 18, 13].Properties["facing"]);
+        Assert.Equal("false", schematic[15, 18, 13].Properties["powered"]);
+        Assert.Equal(Minecraft.Blocks.RedstoneWallTorch, schematic[10, 18, 13].Identifier);
+        Assert.Equal("west", schematic[10, 18, 13].Properties["facing"]);
+        Assert.Equal("false", schematic[10, 18, 13].Properties["lit"]);
 
-        // Silverfish tripwire + observer kept at minimal position (y = 21 above cobweb), 15s hopper clock (19 items), and dispenser trigger repeater
+        // Silverfish tripwire + observer kept at minimal position (y = 21 above cobweb), 15s hopper clock (19 items), and dispenser firing wire
         Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
         Assert.Equal("false", schematic[9, 21, 9].Properties["powered"]);
         Assert.Equal(Minecraft.Blocks.Observer, schematic[9, 21, 10].Identifier);
         Assert.Equal("north", schematic[9, 21, 10].Properties["facing"]);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[9, 18, 11].Identifier);
-        Assert.Equal("south", schematic[9, 18, 11].Properties["facing"]);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 18, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[13, 18, 13].Identifier);
-        Assert.Empty(schematic.GetItems(13, 18, 13));
-        ItemStack timerStack = Assert.Single(schematic.GetItems(14, 18, 13));
+        ItemStack timerStack = Assert.Single(schematic.GetItems(13, 18, 13));
         Assert.Equal(Minecraft.Items.Cobblestone, timerStack.Id);
         Assert.Equal(19, timerStack.Count);
-        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[13, 18, 14].Identifier);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[14, 18, 13].Identifier);
+        Assert.Empty(schematic.GetItems(14, 18, 13));
 
         // Write to file
         string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{schematic.Metadata.Name}.schem");
@@ -317,6 +311,6 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
         Assert.Equal(Minecraft.Blocks.Observer, schematic[9, 21, 10].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 20, 11].Identifier);
-        Assert.Equal(19, Assert.Single(schematic.GetItems(14, 18, 13)).Count);
+        Assert.Equal(19, Assert.Single(schematic.GetItems(13, 18, 13)).Count);
     }
 }
