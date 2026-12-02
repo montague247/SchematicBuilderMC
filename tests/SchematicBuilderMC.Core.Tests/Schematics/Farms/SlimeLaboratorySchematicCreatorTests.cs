@@ -88,13 +88,21 @@ public sealed class SlimeLaboratorySchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[9, 20, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[12, 20, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzSlab, schematic[9, 19, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[15, 19, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Repeater, schematic[15, 20, 11].Identifier);
+        Assert.Equal("3", schematic[15, 20, 11].Properties["delay"]);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[16, 19, 11].Identifier);
-        Assert.Equal(Minecraft.Blocks.Repeater, schematic[16, 20, 11].Identifier);
-        Assert.Equal("2", schematic[16, 20, 11].Properties["delay"]);
-        Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[17, 20, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[16, 20, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.Air, schematic[17, 20, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.QuartzBlock, schematic[17, 18, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneWire, schematic[17, 19, 11].Identifier);
         Assert.Equal(Minecraft.Blocks.Repeater, schematic[10, 18, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.Piston, schematic[12, 18, 14].Identifier);
+        Assert.Equal(Minecraft.Blocks.Piston, schematic[15, 18, 14].Identifier);
+        Assert.Equal(Minecraft.Blocks.Comparator, schematic[11, 18, 15].Identifier);
+        Assert.Equal("subtract", schematic[11, 18, 15].Properties["mode"]);
+        Assert.Equal(Minecraft.Blocks.Comparator, schematic[16, 18, 15].Identifier);
+        Assert.Equal("subtract", schematic[16, 18, 15].Properties["mode"]);
 
         // Silverfish tripwire + observer kept at minimal position (y = 21 above cobweb), 15s hopper clock (19 items), and dispenser trigger repeater
         Assert.Equal(Minecraft.Blocks.Tripwire, schematic[9, 21, 9].Identifier);
