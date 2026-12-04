@@ -149,7 +149,7 @@ public sealed class CactusFarmSchematicCreator : SchematicCreator
     /// <summary>
     /// Optional fuel stack placed in slot 1 of the smelter <see cref="Minecraft.Blocks.Furnace"/> when <see cref="IncludeSmelter"/> is enabled.
     /// </summary>
-    public ItemStack? FurnaceFuel { get; set; }
+    public ItemStack? FurnaceFuel { get; set; } = Minecraft.Items.DriedKelpBlock;
 
     /// <summary>
     /// Optional initial items placed in the first collection double chest (slots 0..53, counts 1..64).

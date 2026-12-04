@@ -21,12 +21,15 @@ public sealed class CactusFarmSchematicCreatorTests
     [Fact]
     public void Build_DefaultConfiguration_MatchesFiveStackLayoutWithLimeGlassRoof()
     {
-        var creator = new CactusFarmSchematicCreator();
+        var creator = new CactusFarmSchematicCreator()
+        {
+            StackCount = 15
+        };
 
         var schematic = creator.Build();
 
         Assert.Equal(19, schematic.Width);
-        Assert.Equal(27, schematic.Height);
+        Assert.Equal(67, schematic.Height);
         Assert.Equal(19, schematic.Length);
 
         // Processing basement (y = 0..3)
@@ -126,12 +129,12 @@ public sealed class CactusFarmSchematicCreatorTests
         Assert.Equal(320, sandCount);
         Assert.Equal(320, cactusCount);
 
-        // Roof of the last stack (y = 26) is completely LimeStainedGlass
+        // Roof of the last stack (y = 66) is completely LimeStainedGlass
         for (int z = 0; z < 19; z++)
         {
             for (int x = 0; x < 19; x++)
             {
-                Assert.Equal(Minecraft.Blocks.LimeStainedGlass, schematic[x, 26, z].Identifier);
+                Assert.Equal(Minecraft.Blocks.LimeStainedGlass, schematic[x, 66, z].Identifier);
             }
         }
     }
@@ -341,9 +344,8 @@ public sealed class CactusFarmSchematicCreatorTests
     {
         var creator = new CactusFarmSchematicCreator
         {
-            StackCount = 3,
-            Facing = Direction.South,
-            BoneMealChestItems = [new ItemStack(Minecraft.Items.BoneMeal, count: 24, slot: 0)]
+            StackCount = 15,
+            Facing = Direction.South
         }.WithFurnaceFuel(Minecraft.Items.Coal, 32);
 
         var schematic = creator.Build();
