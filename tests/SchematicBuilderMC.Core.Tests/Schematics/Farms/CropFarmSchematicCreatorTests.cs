@@ -48,12 +48,18 @@ public sealed class CropFarmSchematicCreatorTests
             }
         }
 
-        // Verify 4 item frames on front of the 4 double chests showing Beetroot, Carrot, Potato, Wheat
+        // Verify 8 item frames on front of both halves of the 4 double chests showing Beetroot, Carrot, Potato, Wheat
         var itemFrames = schematic.Entities.Where(e => e.IsItemFrame).ToList();
-        Assert.Equal(4, itemFrames.Count);
+        Assert.Equal(8, itemFrames.Count);
         Assert.Equal(
-            [Minecraft.Items.Beetroot, Minecraft.Items.Carrot, Minecraft.Items.Potato, Minecraft.Items.Wheat],
+            [
+                Minecraft.Items.Beetroot, Minecraft.Items.Beetroot,
+                Minecraft.Items.Carrot, Minecraft.Items.Carrot,
+                Minecraft.Items.Potato, Minecraft.Items.Potato,
+                Minecraft.Items.Wheat, Minecraft.Items.Wheat
+            ],
             itemFrames.Select(f => f.GetItemFrameData().Item!.Id));
+        Assert.Equal([6, 7, 9, 10, 12, 13, 15, 16], itemFrames.Select(f => f.Data["TileX"]!.IntValue));
         Assert.All(itemFrames, frame =>
         {
             Assert.Equal(Direction.North, frame.GetItemFrameData().Facing);
@@ -110,11 +116,11 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(12, composterCount);
         Assert.Equal(12, waterCount);
 
-        // Entities: per stack = 4 farmers + 2 hungry villagers + 2 under-farmland minecarts -> 18 villagers + 6 minecarts + 4 item frames = 28 entities
+        // Entities: per stack = 4 farmers + 2 hungry villagers + 2 under-farmland minecarts -> 18 villagers + 6 minecarts + 8 item frames = 32 entities
         var villagers = schematic.Entities.Where(e => e.Id == Minecraft.Entities.Villager).ToList();
         Assert.Equal(18, villagers.Count);
         Assert.Equal(6, schematic.Entities.Count(e => e.Id == Minecraft.Entities.HopperMinecart));
-        Assert.Equal(28, schematic.Entities.Count);
+        Assert.Equal(32, schematic.Entities.Count);
 
         int farmerCount = villagers.Count(v =>
             v.Data["VillagerData"] is NbtCompound vd &&
@@ -302,7 +308,7 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(stackCount * 80, wheat);
 
         Assert.Equal(stackCount * 6, schematic.Entities.Count(e => e.Id == Minecraft.Entities.Villager));
-        Assert.Equal(4, schematic.Entities.Count(e => e.IsItemFrame));
+        Assert.Equal(8, schematic.Entities.Count(e => e.IsItemFrame));
         Assert.Equal(stackCount * 2, schematic.Entities.Count(e => e.Id == Minecraft.Entities.HopperMinecart));
     }
 
@@ -345,7 +351,14 @@ public sealed class CropFarmSchematicCreatorTests
             .Where(e => e.IsItemFrame)
             .Select(e => e.GetItemFrameData().Item!.Id)
             .ToList();
-        Assert.Equal([Minecraft.Items.Beetroot, Minecraft.Items.Carrot, Minecraft.Items.Potato, Minecraft.Items.Bread], frameItems);
+        Assert.Equal(
+            [
+                Minecraft.Items.Beetroot, Minecraft.Items.Beetroot,
+                Minecraft.Items.Carrot, Minecraft.Items.Carrot,
+                Minecraft.Items.Potato, Minecraft.Items.Potato,
+                Minecraft.Items.Bread, Minecraft.Items.Bread
+            ],
+            frameItems);
     }
 
     [Fact]
@@ -392,12 +405,19 @@ public sealed class CropFarmSchematicCreatorTests
         // 1 hopper minecart per stack under the wheat farmland
         Assert.Equal(2, schematic.Entities.Count(e => e.Id == Minecraft.Entities.HopperMinecart));
 
-        // 4th chest item frame shows raw wheat in HopperMinecartWheat mode
+        // 4th chest item frames show raw wheat in HopperMinecartWheat mode
         var frameItems = schematic.Entities
             .Where(e => e.IsItemFrame)
             .Select(e => e.GetItemFrameData().Item!.Id)
             .ToList();
-        Assert.Equal([Minecraft.Items.Beetroot, Minecraft.Items.Carrot, Minecraft.Items.Potato, Minecraft.Items.Wheat], frameItems);
+        Assert.Equal(
+            [
+                Minecraft.Items.Beetroot, Minecraft.Items.Beetroot,
+                Minecraft.Items.Carrot, Minecraft.Items.Carrot,
+                Minecraft.Items.Potato, Minecraft.Items.Potato,
+                Minecraft.Items.Wheat, Minecraft.Items.Wheat
+            ],
+            frameItems);
 
         // Each stack has 1 wheat farmer whose 8 inventory slots are filled with wheat_seeds
         var seedFilledFarmers = schematic.Entities
@@ -461,7 +481,7 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(64, item.Count);
 
         var frames = schematic.Entities.Where(e => e.IsItemFrame).ToList();
-        Assert.Equal(4, frames.Count);
+        Assert.Equal(8, frames.Count);
         Assert.All(frames, frame =>
         {
             Assert.Equal(facing, frame.GetItemFrameData().Facing);
@@ -591,8 +611,8 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(schematic.Width, loadedSponge.Width);
         Assert.Equal(schematic.Height, loadedSponge.Height);
         Assert.Equal(schematic.Length, loadedSponge.Length);
-        Assert.Equal(28, loadedSponge.Entities.Count);
-        Assert.Equal(4, loadedSponge.Entities.Count(e => e.IsItemFrame));
+        Assert.Equal(32, loadedSponge.Entities.Count);
+        Assert.Equal(8, loadedSponge.Entities.Count(e => e.IsItemFrame));
         Assert.Equal(Minecraft.Blocks.LightningRod, loadedSponge[10, 22, 11].Identifier);
 
         byte[] litematicBytes = SchematicFile.WriteToBytes(schematic, SchematicFormat.Litematica);
@@ -601,8 +621,8 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(schematic.Width, loadedLitematic.Width);
         Assert.Equal(schematic.Height, loadedLitematic.Height);
         Assert.Equal(schematic.Length, loadedLitematic.Length);
-        Assert.Equal(28, loadedLitematic.Entities.Count);
-        Assert.Equal(4, loadedLitematic.Entities.Count(e => e.IsItemFrame));
+        Assert.Equal(32, loadedLitematic.Entities.Count);
+        Assert.Equal(8, loadedLitematic.Entities.Count(e => e.IsItemFrame));
         Assert.Equal(Minecraft.Blocks.LightningRod, loadedLitematic[10, 22, 11].Identifier);
 
         // Write default North-facing 3-stack schematic for inspection

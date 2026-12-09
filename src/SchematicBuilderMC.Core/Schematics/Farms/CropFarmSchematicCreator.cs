@@ -1055,6 +1055,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         if (IncludeItemFrames)
         {
             PlaceChestItemFrame(builder, startX, startY, startZ, leftU, labelItemId);
+            PlaceChestItemFrame(builder, startX, startY, startZ, rightU, labelItemId);
         }
     }
 
