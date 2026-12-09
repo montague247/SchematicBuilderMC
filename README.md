@@ -311,7 +311,7 @@ var waterChannel = new WaterChannelSchematicCreator
 
 ### 10b. Stacked 4-Crop Farm & Farmer Prerequisites
 
-`CropFarmSchematicCreator` builds a configurable multi-stack farm (default: 3 stacks, `23×29×22`) harvesting beetroots, carrots, potatoes, and wheat with sorted seed barrels (`beetroot_seeds`, `wheat_seeds`), overflow composting into a `bone_meal` chest, and item frames across all barrels and chests.
+`CropFarmSchematicCreator` builds a configurable multi-stack farm (default: 3 stacks, `23×29×22`) harvesting beetroots, carrots, potatoes, and wheat with sorted seed barrels (`beetroot_seeds`, `wheat_seeds`), automatic overflow composting from full seed barrels and full crop chests into a `bone_meal` chest, and item frames across all barrels and chests.
 
 For farmers to operate at peak effectiveness in-game:
 - **Paste with entities (`//paste -e`)** so farmers, central `nitwit` hungry villagers, `hopper_minecart`s, and `item_frame`s spawn.

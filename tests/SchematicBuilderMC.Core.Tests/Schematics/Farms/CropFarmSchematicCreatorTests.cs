@@ -266,18 +266,32 @@ public sealed class CropFarmSchematicCreatorTests
 
         AssertUnderFarmlandTrackAndUnlockedHoppers(schematic, 9, (1, 2), (13, 12));
 
-        // All 4 crop collection chutes (NW 10,7,6; NE 12,7,5; SW 10,7,15; SE 12,7,16) drain in 3D down into the 4 crop chests
-        foreach ((int dropX, int dropY, int dropZ) in new[] { (10, 7, 6), (12, 7, 5), (10, 7, 15), (12, 7, 16) })
+        // All 4 crop collection chutes (NW 10,7,6; NE 12,7,5; SW 10,7,15; SE 12,7,16) drain both down into their front chest
+        // (via the y = 2 hopper directly beneath each y = 3 splitter) and, when full, sideways from y = 3 into the shared Composter (19, 2, 2)
+        foreach ((int dropX, int dropY, int dropZ, int expectedChestX) in new[]
+        {
+            (10, 7, 6, 7),
+            (12, 7, 5, 13),
+            (10, 7, 15, 10),
+            (12, 7, 16, 15)
+        })
         {
             Assert.Equal(Minecraft.Blocks.Hopper, schematic[dropX, dropY, dropZ].Identifier);
 
             int cx = dropX;
             int cy = dropY;
             int cz = dropZ;
-            for (int step = 0; step < 60 && cz > 1; step++)
+            int? splitX = null;
+            int? splitZ = null;
+            for (int step = 0; step < 80 && schematic[cx, cy, cz].Identifier == Minecraft.Blocks.Hopper; step++)
             {
                 var hopper = schematic[cx, cy, cz];
-                Assert.Equal(Minecraft.Blocks.Hopper, hopper.Identifier);
+                if (cy == 3 && splitX == null && schematic[cx, 2, cz].Identifier == Minecraft.Blocks.Hopper)
+                {
+                    splitX = cx;
+                    splitZ = cz;
+                }
+
                 switch (hopper.GetProperty("facing"))
                 {
                     case "north": cz--; break;
@@ -289,9 +303,35 @@ public sealed class CropFarmSchematicCreatorTests
                 }
             }
 
-            Assert.Equal(1, cy);
-            Assert.Equal(1, cz);
-            Assert.Equal(Minecraft.Blocks.Chest, schematic[cx, cy, cz].Identifier);
+            // Overflow end reaches the shared Composter at (19, 2, 2)
+            Assert.Equal(19, cx);
+            Assert.Equal(2, cy);
+            Assert.Equal(2, cz);
+            Assert.Equal(Minecraft.Blocks.Composter, schematic[cx, cy, cz].Identifier);
+
+            // Primary chest branch directly below the y = 3 splitter reaches the expected front double chest
+            Assert.NotNull(splitX);
+            Assert.NotNull(splitZ);
+            int px = splitX.Value;
+            int py = 2;
+            int pz = splitZ.Value;
+            for (int step = 0; step < 40 && schematic[px, py, pz].Identifier == Minecraft.Blocks.Hopper; step++)
+            {
+                switch (schematic[px, py, pz].GetProperty("facing"))
+                {
+                    case "north": pz--; break;
+                    case "south": pz++; break;
+                    case "east": px++; break;
+                    case "west": px--; break;
+                    case "down": py--; break;
+                    default: Assert.Fail($"Unexpected hopper facing at ({px}, {py}, {pz})"); break;
+                }
+            }
+
+            Assert.Equal(expectedChestX, px);
+            Assert.Equal(1, py);
+            Assert.Equal(1, pz);
+            Assert.Equal(Minecraft.Blocks.Chest, schematic[px, py, pz].Identifier);
         }
 
         // Beetroot and Wheat farmers have all 8 slots filled with their seeds (Count byte for DataVersion 3465) so raw drops stay on farmland for the HopperMinecarts

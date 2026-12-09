@@ -14,7 +14,7 @@ namespace SchematicBuilderMC.Schematics.Farms;
 /// arranged around a 3-block central handover spine with hungry villager booths, ceiling headroom trapdoors,
 /// open crop-level stop trapdoors over dedicated collection hoppers, and sealed vertical hopper chutes
 /// feeding dedicated front double chests (crops plus bone meal), two seed barrels with impulseSV seed sorters
-/// overflowing into a shared composter, and front item frames, topped by an elevated lightning rod
+/// overflowing (along with full crop-chest overflow) into a shared composter, and front item frames, topped by an elevated lightning rod
 /// to prevent villagers from converting into witches.
 /// </summary>
 /// <remarks>
@@ -497,20 +497,14 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         {
             SetHopper(builder, startX, startY, startZ, u, 6, 4, Direction.East);
         }
-        for (int y = 6; y >= 2; y--)
-        {
-            SetHopper(builder, startX, startY, startZ, 7, y, 4, Direction.Down);
-        }
+        PlaceCropDropWithComposterOverflow(builder, startX, startY, startZ, dropU: 7, topY: 6, dropV: 4);
         for (int v = 4; v >= FrontWallV + 1; v--)
         {
             SetHopper(builder, startX, startY, startZ, 7, 1, v, Direction.North);
         }
 
-        // 2. SW Carrots: drops down (10, 7..2, 15) -> (10, 1, 16) -> (11, 1, 16..2) -> (10, 1, 2) -> chest (10, 1, 1)
-        for (int y = 7; y >= 2; y--)
-        {
-            SetHopper(builder, startX, startY, startZ, 10, y, SouthWindowV - 1, Direction.Down);
-        }
+        // 2. SW Carrots: drops down (10, 7..1, 15) -> chest (10, 1, 1); overflows at (10, 3, 15) North -> (10, 3, 9) -> Composter
+        PlaceCropDropWithComposterOverflow(builder, startX, startY, startZ, dropU: 10, topY: 7, dropV: SouthWindowV - 1);
         SetHopper(builder, startX, startY, startZ, 10, 1, SouthWindowV - 1, Direction.South);
         SetHopper(builder, startX, startY, startZ, 10, 1, SouthWindowV, Direction.East);
         for (int v = SouthWindowV; v >= FrontWallV + 2; v--)
@@ -520,11 +514,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         SetHopper(builder, startX, startY, startZ, 11, 1, FrontWallV + 1, Direction.West);
         SetHopper(builder, startX, startY, startZ, 10, 1, FrontWallV + 1, Direction.North);
 
-        // 3. NE Potatoes: drops down (12, 7..2, 5) -> (12, 1, 6) -> (13, 1, 6..2) -> chest (13, 1, 1)
-        for (int y = 7; y >= 2; y--)
-        {
-            SetHopper(builder, startX, startY, startZ, 12, y, NorthWindowV - 1, Direction.Down);
-        }
+        // 3. NE Potatoes: drops down (12, 7..1, 5) -> chest (13, 1, 1); overflows at (12, 3, 5) South -> (12, 3, 9) -> Composter
+        PlaceCropDropWithComposterOverflow(builder, startX, startY, startZ, dropU: 12, topY: 7, dropV: NorthWindowV - 1);
         SetHopper(builder, startX, startY, startZ, 12, 1, NorthWindowV - 1, Direction.South);
         SetHopper(builder, startX, startY, startZ, 12, 1, NorthWindowV, Direction.East);
         for (int v = NorthWindowV; v >= FrontWallV + 1; v--)
@@ -557,14 +548,46 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         {
             SetHopper(builder, startX, startY, startZ, u, 6, 3, Direction.East);
         }
-        for (int y = 6; y >= 2; y--)
-        {
-            SetHopper(builder, startX, startY, startZ, 15, y, 3, Direction.Down);
-        }
+        PlaceCropDropWithComposterOverflow(builder, startX, startY, startZ, dropU: 15, topY: 6, dropV: 3);
         for (int v = 3; v >= FrontWallV + 1; v--)
         {
             SetHopper(builder, startX, startY, startZ, 15, 1, v, Direction.North);
         }
+    }
+
+    private void PlaceCropDropWithComposterOverflow(
+        SchematicBuilder builder,
+        int startX,
+        int startY,
+        int startZ,
+        int dropU,
+        int topY,
+        int dropV)
+    {
+        const int overflowTrunkV = 9;
+        for (int y = topY; y >= 4; y--)
+        {
+            SetHopper(builder, startX, startY, startZ, dropU, y, dropV, Direction.Down);
+        }
+
+        // At y = 3, point sideways toward the shared v = 9 overflow trunk while (dropU, 2, dropV) directly underneath
+        // pulls every item down into the crop chest until the chest and feed hoppers are full.
+        if (dropV < overflowTrunkV)
+        {
+            for (int v = dropV; v < overflowTrunkV; v++)
+            {
+                SetHopper(builder, startX, startY, startZ, dropU, 3, v, Direction.South);
+            }
+        }
+        else
+        {
+            for (int v = dropV; v > overflowTrunkV; v--)
+            {
+                SetHopper(builder, startX, startY, startZ, dropU, 3, v, Direction.North);
+            }
+        }
+
+        SetHopper(builder, startX, startY, startZ, dropU, 2, dropV, Direction.Down);
     }
 
     private void PlaceSeedSorterSlice(

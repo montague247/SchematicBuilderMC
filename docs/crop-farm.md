@@ -1,6 +1,6 @@
 # Crop Farm (`CropFarmSchematicCreator`)
 
-`CropFarmSchematicCreator` generates a stackable, automatic 4-crop farm (`Beetroots`, `Potatoes`, `Carrots`, and `Wheat` / `Bread`) with two front seed barrels (`beetroot_seeds`, `wheat_seeds`), impulseSV seed filters, overflow composting into a `bone_meal` chest, and item frames across all barrels and chests.
+`CropFarmSchematicCreator` generates a stackable, automatic 4-crop farm (`Beetroots`, `Potatoes`, `Carrots`, and `Wheat` / `Bread`) with two front seed barrels (`beetroot_seeds`, `wheat_seeds`), impulseSV seed filters, overflow composting from full seed barrels and full crop chests into a `bone_meal` chest, and item frames across all barrels and chests.
 
 ## Usage Example
 
