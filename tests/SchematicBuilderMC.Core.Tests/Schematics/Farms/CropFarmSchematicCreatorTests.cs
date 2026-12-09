@@ -17,17 +17,17 @@ public sealed class CropFarmSchematicCreatorTests
 
         var schematic = creator.Build();
 
-        // 25 wide x (2 collection + 3*5 stacks + 6 roof+lightning spire = 23 high) x (1 front apron + 21 farm = 22 long)
-        Assert.Equal(25, schematic.Width);
+        // 23 wide x (2 collection + 3*5 stacks + 6 roof+lightning spire = 23 high) x (1 front apron + 21 farm = 22 long)
+        Assert.Equal(23, schematic.Width);
         Assert.Equal(23, schematic.Height);
         Assert.Equal(22, schematic.Length);
 
         // Front apron z = 0 stays air
         Assert.Equal(BlockState.Air, schematic[0, 0, 0]);
-        Assert.Equal(BlockState.Air, schematic[7, 1, 0]);
+        Assert.Equal(BlockState.Air, schematic[6, 1, 0]);
 
         // 4 dedicated front double chests at z = 1, y = 1 facing north with upside-down StoneBrickStairs above at y = 2
-        int[] expectedChestLeftXs = [7, 10, 13, 16];
+        int[] expectedChestLeftXs = [6, 9, 12, 15];
         foreach (int leftX in expectedChestLeftXs)
         {
             var leftChest = schematic[leftX, 1, 1];
@@ -62,10 +62,10 @@ public sealed class CropFarmSchematicCreatorTests
         });
 
         // Verify isolated hopper feeds into each of the 4 double chests
-        Assert.Equal("north", schematic[8, 1, 2].GetProperty("facing"));
-        Assert.Equal("north", schematic[11, 1, 2].GetProperty("facing"));
-        Assert.Equal("north", schematic[14, 1, 2].GetProperty("facing"));
-        Assert.Equal("north", schematic[16, 1, 2].GetProperty("facing"));
+        Assert.Equal("north", schematic[7, 1, 2].GetProperty("facing"));
+        Assert.Equal("north", schematic[10, 1, 2].GetProperty("facing"));
+        Assert.Equal("north", schematic[13, 1, 2].GetProperty("facing"));
+        Assert.Equal("north", schematic[15, 1, 2].GetProperty("facing"));
 
         int beetrootCount = 0;
         int potatoCount = 0;
@@ -125,48 +125,65 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(6, hungryCount);
 
         // Verify stack 0 (ySupport = 2, yRail = 3, ySoil = 4, yCrop = 5, yHead = 6):
-        // Active hungry-villager windows (NE Potatoes at x=13..14, z=6 and SW Carrots at x=10..11, z=16) keep safe SmoothStone ledges + BambooFence + open BambooTrapdoor
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[14, 3, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[14, 4, 6].Identifier);
-        Assert.Equal(BlockState.Air, schematic[14, 5, 6]);
-        Assert.Equal(BlockState.Air, schematic[14, 6, 6]);
-        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[13, 4, 6].Identifier);
-        Assert.Equal("east", schematic[13, 4, 6].GetProperty("facing"));
-        Assert.Equal(Minecraft.Blocks.BambooFence, schematic[13, 5, 6].Identifier);
-        Assert.Equal(BlockState.Air, schematic[13, 6, 6]);
+        // Active hungry-villager windows (NE Potatoes at x=12, z=6 and SW Carrots at x=10, z=16) use Hopper(North) at ySoil,
+        // open stop trapdoor at yCrop, closed top-half ceiling trapdoor at yHead, and sealed vertical Hopper(Down) chute at z-1
+        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[11, 4, 6].Identifier);
+        Assert.Equal(BlockState.Air, schematic[11, 5, 6]);
+        Assert.Equal(BlockState.Air, schematic[11, 6, 6]);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 4, 6].Identifier);
+        Assert.Equal("north", schematic[12, 4, 6].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[12, 5, 6].Identifier);
+        Assert.Equal("east", schematic[12, 5, 6].GetProperty("facing"));
+        Assert.Equal("true", schematic[12, 5, 6].GetProperty("open"));
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[12, 6, 6].Identifier);
+        Assert.Equal("east", schematic[12, 6, 6].GetProperty("facing"));
+        Assert.Equal("top", schematic[12, 6, 6].GetProperty("half"));
+        Assert.Equal("false", schematic[12, 6, 6].GetProperty("open"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 4, 5].Identifier);
+        Assert.Equal("down", schematic[12, 4, 5].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 14, 5].Identifier);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[12, 15, 5].Identifier);
 
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[10, 3, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[10, 4, 16].Identifier);
-        Assert.Equal(BlockState.Air, schematic[10, 5, 16]);
-        Assert.Equal(BlockState.Air, schematic[10, 6, 16]);
-        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[11, 4, 16].Identifier);
-        Assert.Equal("west", schematic[11, 4, 16].GetProperty("facing"));
-        Assert.Equal(Minecraft.Blocks.BambooFence, schematic[11, 5, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[11, 4, 16].Identifier);
+        Assert.Equal(BlockState.Air, schematic[11, 5, 16]);
         Assert.Equal(BlockState.Air, schematic[11, 6, 16]);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 4, 16].Identifier);
+        Assert.Equal("north", schematic[10, 4, 16].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[10, 5, 16].Identifier);
+        Assert.Equal("west", schematic[10, 5, 16].GetProperty("facing"));
+        Assert.Equal("true", schematic[10, 5, 16].GetProperty("open"));
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[10, 6, 16].Identifier);
+        Assert.Equal("west", schematic[10, 6, 16].GetProperty("facing"));
+        Assert.Equal("top", schematic[10, 6, 16].GetProperty("half"));
+        Assert.Equal("false", schematic[10, 6, 16].GetProperty("open"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 4, 15].Identifier);
+        Assert.Equal("down", schematic[10, 4, 15].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 14, 15].Identifier);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[10, 15, 15].Identifier);
 
-        // Seed-dropping quadrants (NW Beetroots and SE Wheat) seal their windows and use vertical Hopper chutes + under-farmland rails
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[11, 5, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[11, 6, 6].Identifier);
+        // Seed-dropping quadrants (NW Beetroots at x=10, z=6 and SE Wheat at x=12, z=16) use vertical Hopper chutes + under-farmland rails
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 4, 6].Identifier);
         Assert.Equal("down", schematic[10, 4, 6].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 5, 6].Identifier);
+        Assert.Equal("down", schematic[10, 5, 6].GetProperty("facing"));
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 2, 6].Identifier);
         Assert.Equal("east", schematic[9, 2, 6].GetProperty("facing"));
         Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[9, 3, 2].Identifier);
         Assert.Equal(Minecraft.Blocks.Rail, schematic[1, 3, 2].Identifier);
         Assert.Equal("south_east", schematic[1, 3, 2].GetProperty("shape"));
 
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[13, 5, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[13, 6, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.Hopper, schematic[14, 4, 16].Identifier);
-        Assert.Equal("down", schematic[14, 4, 16].GetProperty("facing"));
-        Assert.Equal(Minecraft.Blocks.Hopper, schematic[15, 2, 16].Identifier);
-        Assert.Equal("west", schematic[15, 2, 16].GetProperty("facing"));
-        Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[15, 3, 12].Identifier);
-        Assert.Equal(Minecraft.Blocks.Rail, schematic[23, 3, 12].Identifier);
-        Assert.Equal("south_west", schematic[23, 3, 12].GetProperty("shape"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 4, 16].Identifier);
+        Assert.Equal("down", schematic[12, 4, 16].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 5, 16].Identifier);
+        Assert.Equal("down", schematic[12, 5, 16].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[13, 2, 16].Identifier);
+        Assert.Equal("west", schematic[13, 2, 16].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[13, 3, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.Rail, schematic[21, 3, 12].Identifier);
+        Assert.Equal("south_west", schematic[21, 3, 12].GetProperty("shape"));
 
-        // All 4 crop collection points (NW 10,6; NE 13,6; SW 11,16; SE 14,16) drain through y=1 hoppers into the 4 chests
-        foreach ((int dropX, int dropZ) in new[] { (10, 6), (13, 6), (11, 16), (14, 16) })
+        // All 4 crop collection points (NW 10,6; NE 12,6; SW 10,16; SE 12,16) drain through y=1 hoppers into the 4 chests
+        foreach ((int dropX, int dropZ) in new[] { (10, 6), (12, 6), (10, 16), (12, 16) })
         {
             Assert.Equal(Minecraft.Blocks.Hopper, schematic[dropX, 1, dropZ].Identifier);
 
@@ -200,26 +217,27 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(3, seedFilledBeetrootFarmers);
         Assert.Equal(3, seedFilledWheatFarmers);
 
-        // Unnecessary glass removed: support/soil/roof-rim use StoneBricks, and unused spine cells at x=11..13 are Air
+        // Unnecessary glass removed: support/soil/roof-rim use StoneBricks, and unused spine center at x=11 is Air
         Assert.Equal(Minecraft.Blocks.StoneBricks, schematic[0, 2, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.StoneBricks, schematic[0, 4, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.StoneBricks, schematic[10, 4, 2].Identifier);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[10, 5, 3].Identifier);
         Assert.Equal(BlockState.Air, schematic[11, 5, 3]);
-        Assert.Equal(BlockState.Air, schematic[12, 6, 3]);
-        Assert.Equal(BlockState.Air, schematic[13, 5, 3]);
+        Assert.Equal(BlockState.Air, schematic[11, 6, 3]);
+        Assert.Equal(Minecraft.Blocks.Glass, schematic[12, 5, 3].Identifier);
 
         // Roof at y = 17 has StoneBricks rim, Glass interior, and embedded Glowstone lights
         Assert.Equal(Minecraft.Blocks.StoneBricks, schematic[0, 17, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.Glass, schematic[1, 17, 2].Identifier);
         Assert.Equal(Minecraft.Blocks.Glowstone, schematic[3, 17, 4].Identifier);
-        Assert.Equal(Minecraft.Blocks.Glowstone, schematic[12, 17, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.Glowstone, schematic[11, 17, 6].Identifier);
 
         // Elevated center lightning rod spire prevents lightning from converting villagers to witches
         for (int spireY = 18; spireY <= 21; spireY++)
         {
-            Assert.Equal(Minecraft.Blocks.StoneBricks, schematic[12, spireY, 11].Identifier);
+            Assert.Equal(Minecraft.Blocks.StoneBricks, schematic[11, spireY, 11].Identifier);
         }
-        var lightningRod = schematic[12, 22, 11];
+        var lightningRod = schematic[11, 22, 11];
         Assert.Equal(Minecraft.Blocks.LightningRod, lightningRod.Identifier);
         Assert.Equal("up", lightningRod.GetProperty("facing"));
     }
@@ -236,7 +254,7 @@ public sealed class CropFarmSchematicCreatorTests
 
         var schematic = creator.Build();
 
-        Assert.Equal(25, schematic.Width);
+        Assert.Equal(23, schematic.Width);
         Assert.Equal(expectedHeight, schematic.Height);
         Assert.Equal(22, schematic.Length);
 
@@ -284,13 +302,26 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(16, schematic.Height);
         Assert.DoesNotContain(schematic.Entities, e => e.Id == Minecraft.Entities.HopperMinecart);
 
-        // All 4 throwing windows open with safe SmoothStone ledges and BambooFence + open BambooTrapdoor drop shafts
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[10, 3, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[11, 3, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.BambooFence, schematic[11, 4, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[13, 3, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.BambooFence, schematic[13, 4, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[14, 3, 16].Identifier);
+        // All 4 throwing windows use Hopper(North) at ySoil, open stop trapdoor at yCrop, and closed top-half trapdoor at yHead
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 3, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[10, 4, 6].Identifier);
+        Assert.Equal("true", schematic[10, 4, 6].GetProperty("open"));
+        Assert.Equal("false", schematic[10, 5, 6].GetProperty("open"));
+
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 3, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[12, 4, 6].Identifier);
+        Assert.Equal("true", schematic[12, 4, 6].GetProperty("open"));
+        Assert.Equal("false", schematic[12, 5, 6].GetProperty("open"));
+
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 3, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[10, 4, 16].Identifier);
+        Assert.Equal("true", schematic[10, 4, 16].GetProperty("open"));
+        Assert.Equal("false", schematic[10, 5, 16].GetProperty("open"));
+
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 3, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[12, 4, 16].Identifier);
+        Assert.Equal("true", schematic[12, 4, 16].GetProperty("open"));
+        Assert.Equal("false", schematic[12, 5, 16].GetProperty("open"));
 
         var frameItems = schematic.Entities
             .Where(e => e.IsItemFrame)
@@ -313,25 +344,27 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(18, schematic.Height);
 
         // Stack 0: yCeilingBelow = 2, yRail = 3, ySoil = 4, yCrop = 5, yHead = 6
-        Assert.Equal(Minecraft.Blocks.Hopper, schematic[15, 2, 12].Identifier);
-        Assert.Equal("south", schematic[15, 2, 12].GetProperty("facing"));
-        Assert.Equal(Minecraft.Blocks.Hopper, schematic[15, 2, 16].Identifier);
-        Assert.Equal("west", schematic[15, 2, 16].GetProperty("facing"));
-        Assert.Equal(Minecraft.Blocks.Hopper, schematic[14, 2, 16].Identifier);
-        Assert.Equal("down", schematic[14, 2, 16].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[13, 2, 12].Identifier);
+        Assert.Equal("south", schematic[13, 2, 12].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[13, 2, 16].Identifier);
+        Assert.Equal("west", schematic[13, 2, 16].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 2, 16].Identifier);
+        Assert.Equal("down", schematic[12, 2, 16].GetProperty("facing"));
 
-        // Redstone block at (17, 2, 12) stays clear of unloading hopper at (15, 2, 12)
-        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[17, 2, 12].Identifier);
-        Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[15, 3, 12].Identifier);
-        Assert.Equal(Minecraft.Blocks.Rail, schematic[23, 3, 12].Identifier);
-        Assert.Equal("south_west", schematic[23, 3, 12].GetProperty("shape"));
+        // Redstone block at (15, 2, 12) stays clear of unloading hopper at (13, 2, 12)
+        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[15, 2, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[13, 3, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.Rail, schematic[21, 3, 12].Identifier);
+        Assert.Equal("south_west", schematic[21, 3, 12].GetProperty("shape"));
 
-        // SE hungry villager window is sealed while SW carrots drop shaft keeps BambooFence + open BambooTrapdoor
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[13, 5, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.Glass, schematic[13, 6, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.BambooFence, schematic[11, 5, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[11, 4, 16].Identifier);
-        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[10, 4, 16].Identifier);
+        // SE minecart chute uses vertical Hopper chute while SW carrots window uses Hopper + open/closed BambooTrapdoor pair
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 5, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 6, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 4, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[10, 5, 16].Identifier);
+        Assert.Equal("true", schematic[10, 5, 16].GetProperty("open"));
+        Assert.Equal(Minecraft.Blocks.BambooTrapdoor, schematic[10, 6, 16].Identifier);
+        Assert.Equal("false", schematic[10, 6, 16].GetProperty("open"));
 
         // 1 hopper minecart per stack under the wheat farmland
         Assert.Equal(2, schematic.Entities.Count(e => e.Id == Minecraft.Entities.HopperMinecart));
@@ -363,10 +396,10 @@ public sealed class CropFarmSchematicCreatorTests
     }
 
     [Theory]
-    [InlineData(Direction.North, 25, 22, 7, 1, 1, "north", "south")]
-    [InlineData(Direction.South, 25, 22, 17, 1, 20, "south", "north")]
-    [InlineData(Direction.East, 22, 25, 20, 1, 7, "east", "west")]
-    [InlineData(Direction.West, 22, 25, 1, 1, 17, "west", "east")]
+    [InlineData(Direction.North, 23, 22, 6, 1, 1, "north", "south")]
+    [InlineData(Direction.South, 23, 22, 16, 1, 20, "south", "north")]
+    [InlineData(Direction.East, 22, 23, 20, 1, 6, "east", "west")]
+    [InlineData(Direction.West, 22, 23, 1, 1, 16, "west", "east")]
     public void Build_AllOrientations_RotatesDimensionsChestsStairsItemFramesAndEntitiesCorrectly(
         Direction facing,
         int expectedWidth,
@@ -448,29 +481,31 @@ public sealed class CropFarmSchematicCreatorTests
         // Without roof or lightning spire: 2 + 1*4 = 6
         Assert.Equal(6, schematic.Height);
         Assert.Equal(Minecraft.Blocks.DeepslateBricks, schematic[0, 0, 1].Identifier);
-        Assert.Equal(Minecraft.Blocks.DeepslateBrickStairs, schematic[7, 2, 1].Identifier);
+        Assert.Equal(Minecraft.Blocks.DeepslateBrickStairs, schematic[6, 2, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.PolishedAndesite, schematic[1, 2, 2].Identifier);
         Assert.Equal(Minecraft.Blocks.DeepslateBricks, schematic[0, 3, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.LightGrayStainedGlass, schematic[0, 4, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.SeaLantern, schematic[5, 5, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.PolishedAndesite, schematic[10, 3, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.SpruceTrapdoor, schematic[11, 3, 6].Identifier);
-        Assert.Equal(Minecraft.Blocks.SpruceFence, schematic[11, 4, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.Hopper, schematic[10, 3, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.SpruceTrapdoor, schematic[10, 4, 6].Identifier);
+        Assert.Equal("true", schematic[10, 4, 6].GetProperty("open"));
+        Assert.Equal(Minecraft.Blocks.SpruceTrapdoor, schematic[10, 5, 6].Identifier);
+        Assert.Equal("false", schematic[10, 5, 6].GetProperty("open"));
 
         // Beetroot max age is 3 while wheat/carrots/potatoes reach 7
         Assert.Equal("3", schematic[1, 4, 2].GetProperty("age"));
-        Assert.Equal("7", schematic[15, 4, 2].GetProperty("age"));
+        Assert.Equal("7", schematic[13, 4, 2].GetProperty("age"));
         Assert.Equal("7", schematic[1, 4, 12].GetProperty("age"));
-        Assert.Equal("7", schematic[15, 4, 12].GetProperty("age"));
+        Assert.Equal("7", schematic[13, 4, 12].GetProperty("age"));
 
         // Villagers, item frames, and minecarts all omitted
         Assert.Empty(schematic.Entities);
 
         // Verify all 4 collection chest initial inventories
-        Assert.Equal(Minecraft.Items.Beetroot, Assert.Single(schematic.GetItems(8, 1, 1)).Id);
-        Assert.Equal(Minecraft.Items.Carrot, Assert.Single(schematic.GetItems(11, 1, 1)).Id);
-        Assert.Equal(Minecraft.Items.Potato, Assert.Single(schematic.GetItems(14, 1, 1)).Id);
-        Assert.Equal(Minecraft.Items.Bread, Assert.Single(schematic.GetItems(17, 1, 1)).Id);
+        Assert.Equal(Minecraft.Items.Beetroot, Assert.Single(schematic.GetItems(7, 1, 1)).Id);
+        Assert.Equal(Minecraft.Items.Carrot, Assert.Single(schematic.GetItems(10, 1, 1)).Id);
+        Assert.Equal(Minecraft.Items.Potato, Assert.Single(schematic.GetItems(13, 1, 1)).Id);
+        Assert.Equal(Minecraft.Items.Bread, Assert.Single(schematic.GetItems(16, 1, 1)).Id);
     }
 
     [Fact]
@@ -505,7 +540,7 @@ public sealed class CropFarmSchematicCreatorTests
         var built = builder.Build();
         Assert.Equal(Minecraft.Blocks.StoneBricks, built[0, 7, 1].Identifier);
         Assert.Equal(Minecraft.Blocks.Glass, built[1, 7, 2].Identifier);
-        Assert.Equal(Minecraft.Blocks.LightningRod, built[12, farm.Height - 1, 11].Identifier);
+        Assert.Equal(Minecraft.Blocks.LightningRod, built[11, farm.Height - 1, 11].Identifier);
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.Create(farm, -1, 0, 0));
     }
 
@@ -529,7 +564,7 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(schematic.Length, loadedSponge.Length);
         Assert.Equal(28, loadedSponge.Entities.Count);
         Assert.Equal(4, loadedSponge.Entities.Count(e => e.IsItemFrame));
-        Assert.Equal(Minecraft.Blocks.LightningRod, loadedSponge[10, 22, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.LightningRod, loadedSponge[10, 22, 11].Identifier);
 
         byte[] litematicBytes = SchematicFile.WriteToBytes(schematic, SchematicFormat.Litematica);
         var loadedLitematic = SchematicFile.Read(litematicBytes, SchematicFormat.Litematica);
@@ -539,7 +574,7 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(schematic.Length, loadedLitematic.Length);
         Assert.Equal(28, loadedLitematic.Entities.Count);
         Assert.Equal(4, loadedLitematic.Entities.Count(e => e.IsItemFrame));
-        Assert.Equal(Minecraft.Blocks.LightningRod, loadedLitematic[10, 22, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.LightningRod, loadedLitematic[10, 22, 11].Identifier);
 
         // Write default North-facing 3-stack schematic for inspection
         var defaultSchematic = new CropFarmSchematicCreator().Build();

@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/dependencies/">
+    <Project Path="../Charon/src/Charon.Core/Charon.Core.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="SchematicBuilderMC.Core/SchematicBuilderMC.Core.csproj" />
     <Project Path="SchematicBuilderMC/SchematicBuilderMC.csproj" />

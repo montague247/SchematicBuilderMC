@@ -11,16 +11,22 @@ namespace SchematicBuilderMC.Schematics.Farms;
 /// <summary>
 /// Generates a stackable automatic 4-crop farm schematic using the hungry villager mechanic.
 /// Each stack contains four 9x9 hydrated farmland quadrants (beetroots, potatoes, carrots, and wheat)
-/// arranged around a 5-block central spine with hungry villager booths, bamboo fence barriers, safe solid
-/// throwing ledges, and open-trapdoor drop chutes feeding four dedicated front double chests labeled with
-/// item frames, topped by an elevated lightning rod to prevent villagers from converting into witches.
+/// arranged around a 3-block central handover spine with hungry villager booths, ceiling headroom trapdoors,
+/// open crop-level stop trapdoors over dedicated collection hoppers, and sealed vertical hopper chutes
+/// feeding four dedicated front double chests labeled with item frames, topped by an elevated lightning rod
+/// to prevent villagers from converting into witches.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Carrots and potatoes use the hungry villager mechanic: farmers harvest and replant crops, walk safely
-/// onto solid spine ledges without any open holes to fall into, and share excess crops toward the trapped
-/// hungry villagers across the <see cref="Minecraft.Blocks.BambooFence"/> and open
-/// <see cref="Minecraft.Blocks.BambooTrapdoor"/> drop shafts.
+/// Carrots and potatoes use the hungry villager mechanic: each active handover cell (<c>u = 10</c> or <c>12</c>)
+/// places a collection <see cref="Minecraft.Blocks.Hopper"/> at soil level (<c>ySoil</c>), an open
+/// <see cref="Minecraft.Blocks.BambooTrapdoor"/> on the hungry-villager side at <c>yCrop</c> to stop thrown items
+/// inside the hopper pickup zone, and a closed top-half <see cref="Minecraft.Blocks.BambooTrapdoor"/> at
+/// <c>yHead</c> (<c>y = 6.8125</c> local). Because clearance below the top trapdoor is under <c>1.95</c> blocks,
+/// neither farmer nor hungry villager can step onto the hopper while keeping <c>y = 6.0..6.8125</c> completely
+/// clear for villager line-of-sight and <c>throwItem</c> trajectories within <c>distSqr &lt;= 4.0</c>.
+/// Items are pulled immediately before villager pickup delay expires and routed down sealed vertical hopper
+/// chutes inside the booth wall so lower-stack hungry villagers cannot intercept upper-stack drops.
 /// </para>
 /// <para>
 /// Because beetroots and wheat drop separate seeds (<c>minecraft:beetroot_seeds</c> / <c>minecraft:wheat_seeds</c>)
@@ -34,7 +40,7 @@ namespace SchematicBuilderMC.Schematics.Farms;
 public sealed class CropFarmSchematicCreator : SchematicCreator
 {
     private const int FrontPadding = 1; // Reserves v = 0 as air for the chest item frames
-    private const int LateralSpan = 25;
+    private const int LateralSpan = 23;
     private const int FarmDepthSpan = 21;
     private const int DepthSpan = FrontPadding + FarmDepthSpan;
     private const int FrontWallV = FrontPadding;
@@ -53,14 +59,14 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         (2, 6), (6, 6)
     ];
 
-    private static readonly int[] ChestFrontUs = [7, 8, 10, 11, 13, 14, 16, 17];
+    private static readonly int[] ChestFrontUs = [6, 7, 9, 10, 12, 13, 15, 16];
 
     private static readonly (int StartU, int StartV, CropType Crop, int FarmerOffsetU, int FarmerOffsetV)[] Quadrants =
     [
         (1, FrontPadding + 1, CropType.Beetroots, 5, 4),
-        (15, FrontPadding + 1, CropType.Potatoes, 3, 4),
+        (13, FrontPadding + 1, CropType.Potatoes, 3, 4),
         (1, FrontPadding + 11, CropType.Carrots, 5, 4),
-        (15, FrontPadding + 11, CropType.Wheat, 3, 4)
+        (13, FrontPadding + 11, CropType.Wheat, 3, 4)
     ];
 
     /// <summary>
@@ -358,7 +364,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
 
     private void PlaceCollectionLayer(SchematicBuilder builder, int startX, int startY, int startZ)
     {
-        // y = 0: solid base floor across the 25x21 farm footprint (leaving v = 0 air apron clear)
+        // y = 0: solid base floor across the 23x21 farm footprint (leaving v = 0 air apron clear)
         for (int v = FrontWallV; v <= BackWallV; v++)
         {
             for (int u = 0; u < LateralSpan; u++)
@@ -389,44 +395,54 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             : Minecraft.Items.Bread;
 
         // 4 dedicated front double chests (planar, non-crossing layout):
-        // Beetroots (7..8), Carrots (10..11), Potatoes (13..14), Wheat/Bread (16..17)
-        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 7, rightU: 8, BeetrootChestItems, Minecraft.Items.Beetroot);
-        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 10, rightU: 11, CarrotChestItems, Minecraft.Items.Carrot);
-        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 13, rightU: 14, PotatoChestItems, Minecraft.Items.Potato);
-        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 16, rightU: 17, WheatChestItems, wheatChestLabelItem);
+        // Beetroots (6..7), Carrots (9..10), Potatoes (12..13), Wheat/Bread (15..16)
+        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 6, rightU: 7, BeetrootChestItems, Minecraft.Items.Beetroot);
+        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 9, rightU: 10, CarrotChestItems, Minecraft.Items.Carrot);
+        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 12, rightU: 13, PotatoChestItems, Minecraft.Items.Potato);
+        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 15, rightU: 16, WheatChestItems, wheatChestLabelItem);
 
-        // 1. NW Beetroots: shaft (11,NorthWindowV) -> W -> (8,NorthWindowV) -> N -> chest (8,FrontWallV)
-        SetHopper(builder, startX, startY, startZ, 11, 1, NorthWindowV, Direction.West);
+        // 1. NW Beetroots: (10,NorthWindowV) -> W -> (7,NorthWindowV) -> N -> chest (7,FrontWallV)
+        if (!UseBeetrootMinecart)
+        {
+            SetHopper(builder, startX, startY, startZ, 10, 1, NorthWindowV - 1, Direction.South);
+        }
         SetHopper(builder, startX, startY, startZ, 10, 1, NorthWindowV, Direction.West);
         SetHopper(builder, startX, startY, startZ, 9, 1, NorthWindowV, Direction.West);
+        SetHopper(builder, startX, startY, startZ, 8, 1, NorthWindowV, Direction.West);
         for (int v = NorthWindowV; v >= FrontWallV + 1; v--)
         {
-            SetHopper(builder, startX, startY, startZ, 8, 1, v, Direction.North);
+            SetHopper(builder, startX, startY, startZ, 7, 1, v, Direction.North);
         }
 
-        // 2. SW Carrots: shaft (11,SouthWindowV) -> E -> (12,SouthWindowV) -> N -> (12,FrontWallV+1) -> W -> chest (11,FrontWallV)
-        SetHopper(builder, startX, startY, startZ, 11, 1, SouthWindowV, Direction.East);
+        // 2. SW Carrots: (10,SouthWindowV-1) -> S -> (10,SouthWindowV) -> E -> (11,SouthWindowV) -> N -> (11,FrontWallV+1) -> W -> chest (10,FrontWallV)
+        SetHopper(builder, startX, startY, startZ, 10, 1, SouthWindowV - 1, Direction.South);
+        SetHopper(builder, startX, startY, startZ, 10, 1, SouthWindowV, Direction.East);
         for (int v = SouthWindowV; v >= FrontWallV + 2; v--)
         {
-            SetHopper(builder, startX, startY, startZ, 12, 1, v, Direction.North);
+            SetHopper(builder, startX, startY, startZ, 11, 1, v, Direction.North);
         }
-        SetHopper(builder, startX, startY, startZ, 12, 1, FrontWallV + 1, Direction.West);
-        SetHopper(builder, startX, startY, startZ, 11, 1, FrontWallV + 1, Direction.North);
+        SetHopper(builder, startX, startY, startZ, 11, 1, FrontWallV + 1, Direction.West);
+        SetHopper(builder, startX, startY, startZ, 10, 1, FrontWallV + 1, Direction.North);
 
-        // 3. NE Potatoes: shaft (13,NorthWindowV) -> E -> (14,NorthWindowV) -> N -> chest (14,FrontWallV)
-        SetHopper(builder, startX, startY, startZ, 13, 1, NorthWindowV, Direction.East);
+        // 3. NE Potatoes: (12,NorthWindowV-1) -> S -> (12,NorthWindowV) -> E -> (13,NorthWindowV) -> N -> chest (13,FrontWallV)
+        SetHopper(builder, startX, startY, startZ, 12, 1, NorthWindowV - 1, Direction.South);
+        SetHopper(builder, startX, startY, startZ, 12, 1, NorthWindowV, Direction.East);
         for (int v = NorthWindowV; v >= FrontWallV + 1; v--)
         {
-            SetHopper(builder, startX, startY, startZ, 14, 1, v, Direction.North);
+            SetHopper(builder, startX, startY, startZ, 13, 1, v, Direction.North);
         }
 
-        // 4. SE Wheat/Bread: shaft (13,SouthWindowV) / minecart chute (14,SouthWindowV) -> E -> (16,SouthWindowV) -> N -> chest (16,FrontWallV)
+        // 4. SE Wheat/Bread: (12,SouthWindowV) -> E -> (15,SouthWindowV) -> N -> chest (15,FrontWallV)
+        if (!UseWheatMinecart)
+        {
+            SetHopper(builder, startX, startY, startZ, 12, 1, SouthWindowV - 1, Direction.South);
+        }
+        SetHopper(builder, startX, startY, startZ, 12, 1, SouthWindowV, Direction.East);
         SetHopper(builder, startX, startY, startZ, 13, 1, SouthWindowV, Direction.East);
         SetHopper(builder, startX, startY, startZ, 14, 1, SouthWindowV, Direction.East);
-        SetHopper(builder, startX, startY, startZ, 15, 1, SouthWindowV, Direction.East);
         for (int v = SouthWindowV; v >= FrontWallV + 1; v--)
         {
-            SetHopper(builder, startX, startY, startZ, 16, 1, v, Direction.North);
+            SetHopper(builder, startX, startY, startZ, 15, 1, v, Direction.North);
         }
     }
 
@@ -451,7 +467,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         PlaceEnclosureWalls(builder, startX, startY, startZ, yCrop);
         PlaceEnclosureWalls(builder, startX, startY, startZ, yHead);
 
-        // 3. 5-wide spine with safe throwing ledges, bamboo fence barriers, and open-trapdoor drop shafts
+        // 3. 3-wide handover spine with hungry villager booths, ceiling/stop trapdoors, and sealed vertical hopper chutes
         PlaceSpine(builder, startX, startY, startZ, ySoil, yCrop, yHead, isTopStack);
 
         // 4. Four 9x9 crop quadrants (water center, farmland, composter, composter light, crops, farmers)
@@ -512,8 +528,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             }
         }
 
-        // Open drop shafts for active hungry-villager windows and vertical hopper chutes for minecart plots
-        ClearDropShafts(builder, startX, startY, startZ, ySupport, placeMinecartChutes);
+        // Vertical hopper chutes for hungry-villager wall shafts (v = windowV - 1) and minecart collector chutes (v = windowV)
+        PlaceSpineVerticalChutes(builder, startX, startY, startZ, ySupport, placeMinecartChutes);
     }
 
     private void PlaceUnderFarmlandRailLayer(SchematicBuilder builder, int startX, int startY, int startZ, int yCeilingBelow, int yRail)
@@ -529,7 +545,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             {
                 bool isPerimeter = u == 0 || u == LateralSpan - 1 || v == FrontWallV || v == BackWallV;
                 bool isNwRailPlot = UseBeetrootMinecart && u is >= 1 and <= 9 && v >= nwStartV && v <= nwEndV;
-                bool isSeRailPlot = UseWheatMinecart && u is >= 15 and <= 23 && v >= seStartV && v <= seEndV;
+                bool isSeRailPlot = UseWheatMinecart && u is >= 13 and <= 21 && v >= seStartV && v <= seEndV;
 
                 if (!isNwRailPlot && !isSeRailPlot)
                 {
@@ -540,8 +556,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             }
         }
 
-        // Keep open drop shafts clear through yRail and pass active minecart hopper chutes
-        ClearDropShafts(builder, startX, startY, startZ, yRail, placeMinecartChutes: true);
+        // Route vertical hopper chutes through yRail
+        PlaceSpineVerticalChutes(builder, startX, startY, startZ, yRail, placeMinecartChutes: true);
 
         if (UseBeetrootMinecart)
         {
@@ -554,7 +570,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         {
             PlaceUnderFarmlandRailPlot(
                 builder, startX, startY, startZ, yCeilingBelow, yRail,
-                plotStartU: 15, plotStartV: seStartV, windowV: SouthWindowV, unloadOnWestEdge: true);
+                plotStartU: 13, plotStartV: seStartV, windowV: SouthWindowV, unloadOnWestEdge: true);
         }
     }
 
@@ -610,7 +626,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         builder.AddMinecart(cartPos.X + 0.5, cartPos.Y + 0.0625, cartPos.Z + 0.5, minecartType: Minecraft.Entities.HopperMinecart);
     }
 
-    private void ClearDropShafts(
+    private void PlaceSpineVerticalChutes(
         SchematicBuilder builder,
         int startX,
         int startY,
@@ -620,23 +636,23 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
     {
         if (!UseBeetrootMinecart)
         {
-            builder.SetBlock(MapPosition(startX, startY, startZ, 11, y, NorthWindowV), BlockState.Air);
+            SetHopper(builder, startX, startY, startZ, 10, y, NorthWindowV - 1, Direction.Down);
         }
         else if (placeMinecartChutes)
         {
             SetHopper(builder, startX, startY, startZ, 10, y, NorthWindowV, Direction.Down);
         }
 
-        builder.SetBlock(MapPosition(startX, startY, startZ, 13, y, NorthWindowV), BlockState.Air);
-        builder.SetBlock(MapPosition(startX, startY, startZ, 11, y, SouthWindowV), BlockState.Air);
+        SetHopper(builder, startX, startY, startZ, 12, y, NorthWindowV - 1, Direction.Down);
+        SetHopper(builder, startX, startY, startZ, 10, y, SouthWindowV - 1, Direction.Down);
 
         if (!UseWheatMinecart)
         {
-            builder.SetBlock(MapPosition(startX, startY, startZ, 13, y, SouthWindowV), BlockState.Air);
+            SetHopper(builder, startX, startY, startZ, 12, y, SouthWindowV - 1, Direction.Down);
         }
         else if (placeMinecartChutes)
         {
-            SetHopper(builder, startX, startY, startZ, 14, y, SouthWindowV, Direction.Down);
+            SetHopper(builder, startX, startY, startZ, 12, y, SouthWindowV, Direction.Down);
         }
     }
 
@@ -725,13 +741,13 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
                 continue;
             }
 
-            for (int u = 10; u <= 14; u++)
+            for (int u = 10; u <= 12; u++)
             {
                 builder.SetBlock(MapPosition(startX, startY, startZ, u, ySoil, v), BorderBlock);
             }
         }
 
-        // Thin 1-block quadrant separator walls along u = 10 and u = 14 (leaving u = 11..13 hollow air)
+        // Thin 1-block quadrant separator walls along u = 10 and u = 12 (leaving u = 11 hollow air)
         for (int v = FrontWallV + 1; v < BackWallV; v++)
         {
             if (v == MiddleWallV)
@@ -741,11 +757,11 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
 
             builder.SetBlock(MapPosition(startX, startY, startZ, 10, yCrop, v), WallBlock);
             builder.SetBlock(MapPosition(startX, startY, startZ, 10, yHead, v), WallBlock);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 14, yCrop, v), WallBlock);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 14, yHead, v), WallBlock);
+            builder.SetBlock(MapPosition(startX, startY, startZ, 12, yCrop, v), WallBlock);
+            builder.SetBlock(MapPosition(startX, startY, startZ, 12, yHead, v), WallBlock);
         }
 
-        // North pair: NW Beetroots (u=10..11) & NE Potatoes (u=13..14) share Hungry Villager at (12, NorthWindowV)
+        // North pair: NW Beetroots (u=10) & NE Potatoes (u=12) share Hungry Villager at (11, NorthWindowV)
         PlaceHungryVillagerHub(
             builder,
             startX,
@@ -761,7 +777,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             placeWestMinecartChute: UseBeetrootMinecart,
             placeEastMinecartChute: false);
 
-        // South pair: SW Carrots (u=10..11) & (optionally) SE Wheat (u=13..14) share Hungry Villager at (12, SouthWindowV)
+        // South pair: SW Carrots (u=10) & (optionally) SE Wheat (u=12) share Hungry Villager at (11, SouthWindowV)
         PlaceHungryVillagerHub(
             builder,
             startX,
@@ -793,10 +809,10 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         bool placeWestMinecartChute,
         bool placeEastMinecartChute)
     {
-        // Enclose the 5-block throwing chamber on v = windowV - 1 and v = windowV + 1
+        // Enclose the 3-block handover chamber on v = windowV - 1 and v = windowV + 1
         foreach (int wallV in new[] { windowV - 1, windowV + 1 })
         {
-            for (int u = 10; u <= 14; u++)
+            for (int u = 10; u <= 12; u++)
             {
                 builder.SetBlock(MapPosition(startX, startY, startZ, u, ySoil, wallV), BorderBlock);
                 builder.SetBlock(MapPosition(startX, startY, startZ, u, yCrop, wallV), WallBlock);
@@ -804,18 +820,18 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             }
         }
 
-        // Hungry villager standing booth at u = 12
-        builder.SetBlock(MapPosition(startX, startY, startZ, 12, ySoil, windowV), FloorBlock);
-        builder.SetBlock(MapPosition(startX, startY, startZ, 12, yCrop, windowV), BlockState.Air);
-        builder.SetBlock(MapPosition(startX, startY, startZ, 12, yHead, windowV), BlockState.Air);
+        // Hungry villager standing booth at u = 11
+        builder.SetBlock(MapPosition(startX, startY, startZ, 11, ySoil, windowV), FloorBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, 11, yCrop, windowV), BlockState.Air);
+        builder.SetBlock(MapPosition(startX, startY, startZ, 11, yHead, windowV), BlockState.Air);
 
         if (IncludeVillagers)
         {
-            var hungryPos = MapPosition(startX, startY, startZ, 12, yCrop, windowV);
+            var hungryPos = MapPosition(startX, startY, startZ, 11, yCrop, windowV);
             builder.AddEntity(hungryPos, CreateHungryVillager());
         }
 
-        var trapdoorEast = TrapdoorBlock
+        var trapdoorEastOpen = TrapdoorBlock
             .WithFacing(Direction.East)
             .WithHalf(BlockHalf.Top)
             .WithOpen(true)
@@ -823,7 +839,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             .WithWaterlogged(false)
             .Rotate(FacingRotation);
 
-        var trapdoorWest = TrapdoorBlock
+        var trapdoorWestOpen = TrapdoorBlock
             .WithFacing(Direction.West)
             .WithHalf(BlockHalf.Top)
             .WithOpen(true)
@@ -831,47 +847,76 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             .WithWaterlogged(false)
             .Rotate(FacingRotation);
 
-        var fenceState = FenceBlock
-            .WithProperty("north", "true")
-            .WithProperty("south", "true")
-            .WithProperty("east", "false")
-            .WithProperty("west", "false")
+        var trapdoorEastCeiling = TrapdoorBlock
+            .WithFacing(Direction.East)
+            .WithHalf(BlockHalf.Top)
+            .WithOpen(false)
+            .WithPowered(false)
             .WithWaterlogged(false)
             .Rotate(FacingRotation);
 
-        // Keep u = 10 / u = 14 as solid FloorBlock ledges for active hungry-villager windows so farmers cannot
-        // fall into any hole while standing 1.4..2.0 blocks from the hungry villager (distSqr <= 4.0 <= 5.0).
+        var trapdoorWestCeiling = TrapdoorBlock
+            .WithFacing(Direction.West)
+            .WithHalf(BlockHalf.Top)
+            .WithOpen(false)
+            .WithPowered(false)
+            .WithWaterlogged(false)
+            .Rotate(FacingRotation);
+
         if (includeWestWindow)
         {
-            builder.SetBlock(MapPosition(startX, startY, startZ, 10, ySoil, windowV), FloorBlock);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 11, ySoil, windowV), trapdoorWest);
-
-            builder.SetBlock(MapPosition(startX, startY, startZ, 10, yCrop, windowV), BlockState.Air);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 11, yCrop, windowV), fenceState);
-
-            builder.SetBlock(MapPosition(startX, startY, startZ, 10, yHead, windowV), BlockState.Air);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 11, yHead, windowV), BlockState.Air);
+            PlaceHungryHandoverWindow(
+                builder, startX, startY, startZ,
+                windowV, ySoil, yCrop, yHead, chuteU: 10,
+                trapdoorWestOpen, trapdoorWestCeiling, isTopStack);
         }
         else if (placeWestMinecartChute)
         {
-            PlaceSealedMinecartChute(builder, startX, startY, startZ, windowV, ySoil, yCrop, yHead, wallU: 11, chuteU: 10, isTopStack);
+            PlaceSealedMinecartChute(builder, startX, startY, startZ, windowV, ySoil, yCrop, yHead, chuteU: 10, isTopStack);
         }
 
         if (includeEastWindow)
         {
-            builder.SetBlock(MapPosition(startX, startY, startZ, 13, ySoil, windowV), trapdoorEast);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 14, ySoil, windowV), FloorBlock);
-
-            builder.SetBlock(MapPosition(startX, startY, startZ, 13, yCrop, windowV), fenceState);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 14, yCrop, windowV), BlockState.Air);
-
-            builder.SetBlock(MapPosition(startX, startY, startZ, 13, yHead, windowV), BlockState.Air);
-            builder.SetBlock(MapPosition(startX, startY, startZ, 14, yHead, windowV), BlockState.Air);
+            PlaceHungryHandoverWindow(
+                builder, startX, startY, startZ,
+                windowV, ySoil, yCrop, yHead, chuteU: 12,
+                trapdoorEastOpen, trapdoorEastCeiling, isTopStack);
         }
         else if (placeEastMinecartChute)
         {
-            PlaceSealedMinecartChute(builder, startX, startY, startZ, windowV, ySoil, yCrop, yHead, wallU: 13, chuteU: 14, isTopStack);
+            PlaceSealedMinecartChute(builder, startX, startY, startZ, windowV, ySoil, yCrop, yHead, chuteU: 12, isTopStack);
         }
+    }
+
+    private void PlaceHungryHandoverWindow(
+        SchematicBuilder builder,
+        int startX,
+        int startY,
+        int startZ,
+        int windowV,
+        int ySoil,
+        int yCrop,
+        int yHead,
+        int chuteU,
+        BlockState stopTrapdoor,
+        BlockState ceilingTrapdoor,
+        bool isTopStack)
+    {
+        // Solid Hopper at ySoil sucks thrown crops in < 2 ticks (before pickupDelay expires) and pushes North
+        // into a sealed vertical Hopper(Down) column inside the booth's north wall (v = windowV - 1).
+        SetHopper(builder, startX, startY, startZ, chuteU, ySoil, windowV, Direction.North);
+        SetHopper(builder, startX, startY, startZ, chuteU, ySoil, windowV - 1, Direction.Down);
+        if (!isTopStack)
+        {
+            SetHopper(builder, startX, startY, startZ, chuteU, yCrop, windowV - 1, Direction.Down);
+            SetHopper(builder, startX, startY, startZ, chuteU, yHead, windowV - 1, Direction.Down);
+        }
+
+        // Open vertical trapdoor at yCrop (facing away from hungry villager) stops thrown crops cleanly over the Hopper,
+        // while closed top-half trapdoor at yHead (6.8125..7.0) blocks villagers (height 1.95) yet preserves
+        // full unobstructed eye-level (6.56..6.62) line-of-sight and throwItem trajectories (6.26 -> 5.0).
+        builder.SetBlock(MapPosition(startX, startY, startZ, chuteU, yCrop, windowV), stopTrapdoor);
+        builder.SetBlock(MapPosition(startX, startY, startZ, chuteU, yHead, windowV), ceilingTrapdoor);
     }
 
     private void PlaceSealedMinecartChute(
@@ -883,19 +928,20 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         int ySoil,
         int yCrop,
         int yHead,
-        int wallU,
         int chuteU,
         bool isTopStack)
     {
-        builder.SetBlock(MapPosition(startX, startY, startZ, wallU, ySoil, windowV), BorderBlock);
-        builder.SetBlock(MapPosition(startX, startY, startZ, wallU, yCrop, windowV), WallBlock);
-        builder.SetBlock(MapPosition(startX, startY, startZ, wallU, yHead, windowV), WallBlock);
-
-        SetHopper(builder, startX, startY, startZ, chuteU, ySoil, windowV, Direction.Down);
         if (!isTopStack)
         {
+            SetHopper(builder, startX, startY, startZ, chuteU, ySoil, windowV, Direction.Down);
             SetHopper(builder, startX, startY, startZ, chuteU, yCrop, windowV, Direction.Down);
             SetHopper(builder, startX, startY, startZ, chuteU, yHead, windowV, Direction.Down);
+        }
+        else
+        {
+            builder.SetBlock(MapPosition(startX, startY, startZ, chuteU, ySoil, windowV), BorderBlock);
+            builder.SetBlock(MapPosition(startX, startY, startZ, chuteU, yCrop, windowV), WallBlock);
+            builder.SetBlock(MapPosition(startX, startY, startZ, chuteU, yHead, windowV), WallBlock);
         }
     }
 
@@ -949,8 +995,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         }
 
         // Light above both hungry villager booths
-        builder.SetBlock(MapPosition(startX, startY, startZ, 12, yLayer, NorthWindowV), LightBlock);
-        builder.SetBlock(MapPosition(startX, startY, startZ, 12, yLayer, SouthWindowV), LightBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, 11, yLayer, NorthWindowV), LightBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, 11, yLayer, SouthWindowV), LightBlock);
     }
 
     private void PlaceRoof(SchematicBuilder builder, int startX, int startY, int startZ, int roofY, string roofBlock)
@@ -974,7 +1020,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
 
         for (int y = spireStartY; y < rodY; y++)
         {
-            builder.SetBlock(MapPosition(startX, startY, startZ, 12, y, MiddleWallV), BorderBlock);
+            builder.SetBlock(MapPosition(startX, startY, startZ, 11, y, MiddleWallV), BorderBlock);
         }
 
         var rodState = Minecraft.Blocks.LightningRod
@@ -982,7 +1028,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             .WithPowered(false)
             .WithWaterlogged(false);
 
-        builder.SetBlock(MapPosition(startX, startY, startZ, 12, rodY, MiddleWallV), rodState);
+        builder.SetBlock(MapPosition(startX, startY, startZ, 11, rodY, MiddleWallV), rodState);
     }
 
     private void PlaceDoubleChest(
