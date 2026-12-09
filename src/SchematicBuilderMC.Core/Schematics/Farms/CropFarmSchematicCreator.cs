@@ -13,7 +13,8 @@ namespace SchematicBuilderMC.Schematics.Farms;
 /// Each stack contains four 9x9 hydrated farmland quadrants (beetroots, potatoes, carrots, and wheat)
 /// arranged around a 3-block central handover spine with hungry villager booths, ceiling headroom trapdoors,
 /// open crop-level stop trapdoors over dedicated collection hoppers, and sealed vertical hopper chutes
-/// feeding four dedicated front double chests labeled with item frames, topped by an elevated lightning rod
+/// feeding dedicated front double chests (crops plus bone meal), two seed barrels with impulseSV seed sorters
+/// overflowing into a shared composter, and front item frames, topped by an elevated lightning rod
 /// to prevent villagers from converting into witches.
 /// </summary>
 /// <remarks>
@@ -48,10 +49,11 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
     private const int MiddleWallV = FrontPadding + 10;
     private const int SouthWindowV = FrontPadding + 15;
     private const int BackWallV = FrontPadding + 20;
-    private const int CollectionHeight = 2;
+    private const int CollectionHeight = 8;
     private const int PlotSize = 9;
     private const int MaxVillagerInventorySlots = 8;
     private const int LightningRodSpireHeight = 5; // 4-block pillar + rod keeps lightning >= 4 blocks above top ceiling
+    private const int SeedFilterCount = 41;
 
     private static readonly (int LocalU, int LocalV)[] PlotCeilingLightOffsets =
     [
@@ -59,7 +61,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         (2, 6), (6, 6)
     ];
 
-    private static readonly int[] ChestFrontUs = [6, 7, 9, 10, 12, 13, 15, 16];
+    private static readonly int[] BarrelFrontUs = [3, 4];
+    private static readonly int[] ChestFrontUs = [6, 7, 9, 10, 12, 13, 15, 16, 18, 19];
 
     private static readonly (int StartU, int StartV, CropType Crop, int FarmerOffsetU, int FarmerOffsetV)[] Quadrants =
     [
@@ -178,6 +181,21 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
     /// Optional initial inventory items placed in the potatoes double chest (slots 0..53, counts 1..64).
     /// </summary>
     public IReadOnlyList<ItemStack>? PotatoChestItems { get; set; }
+
+    /// <summary>
+    /// Optional initial inventory items placed in the beetroot seeds barrel (slots 0..26, counts 1..64).
+    /// </summary>
+    public IReadOnlyList<ItemStack>? BeetrootSeedBarrelItems { get; set; }
+
+    /// <summary>
+    /// Optional initial inventory items placed in the wheat seeds barrel (slots 0..26, counts 1..64).
+    /// </summary>
+    public IReadOnlyList<ItemStack>? WheatSeedBarrelItems { get; set; }
+
+    /// <summary>
+    /// Optional initial inventory items placed in the bone meal double chest fed by the seed composter (slots 0..53, counts 1..64).
+    /// </summary>
+    public IReadOnlyList<ItemStack>? BoneMealChestItems { get; set; }
 
     private bool UseBeetrootMinecart => BeetrootMode == BeetrootHarvestMode.HopperMinecartBeetroot;
 
@@ -327,9 +345,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         for (int stackIndex = 0; stackIndex < StackCount; stackIndex++)
         {
             int yBase = CollectionHeight + (stackIndex * StackHeight);
-            bool isBottomStack = stackIndex == 0;
             bool isTopStack = stackIndex == StackCount - 1;
-            PlaceStack(builder, startX, startY, startZ, yBase, isBottomStack, isTopStack);
+            PlaceStack(builder, startX, startY, startZ, yBase, isTopStack);
         }
 
         if (RoofBlock != null)
@@ -373,48 +390,121 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             }
         }
 
-        // y = 1: perimeter walls (leaving front chest slots open)
-        for (int u = 0; u < LateralSpan; u++)
+        // y = 1..6: perimeter walls around the collection/sorting basement (leaving front chests & barrels open)
+        for (int y = 1; y < CollectionHeight; y++)
         {
-            if (!ChestFrontUs.Contains(u))
+            for (int u = 0; u < LateralSpan; u++)
             {
-                builder.SetBlock(MapPosition(startX, startY, startZ, u, 1, FrontWallV), BorderBlock);
+                bool isFrontContainerSlot = y == 1 && (BarrelFrontUs.Contains(u) || ChestFrontUs.Contains(u));
+                bool isChestStairHeader = y == 2 && ChestFrontUs.Contains(u);
+                if (!isFrontContainerSlot && !isChestStairHeader)
+                {
+                    builder.SetBlock(MapPosition(startX, startY, startZ, u, y, FrontWallV), BorderBlock);
+                }
+
+                builder.SetBlock(MapPosition(startX, startY, startZ, u, y, BackWallV), BorderBlock);
             }
 
-            builder.SetBlock(MapPosition(startX, startY, startZ, u, 1, BackWallV), BorderBlock);
+            for (int v = FrontWallV + 1; v < BackWallV; v++)
+            {
+                builder.SetBlock(MapPosition(startX, startY, startZ, 0, y, v), BorderBlock);
+                builder.SetBlock(MapPosition(startX, startY, startZ, LateralSpan - 1, y, v), BorderBlock);
+            }
         }
 
-        for (int v = FrontWallV + 1; v < BackWallV; v++)
+        // Upside-down stairs (half=top) at y = 2 directly above all 5 front double chests so they can open cleanly
+        var headerStair = ChestHeaderStairsBlock
+            .WithFacing(Direction.South)
+            .WithHalf(BlockHalf.Top)
+            .WithStairsShape(StairsShape.Straight)
+            .WithWaterlogged(false)
+            .Rotate(FacingRotation);
+
+        foreach (int chestU in ChestFrontUs)
         {
-            builder.SetBlock(MapPosition(startX, startY, startZ, 0, 1, v), BorderBlock);
-            builder.SetBlock(MapPosition(startX, startY, startZ, LateralSpan - 1, 1, v), BorderBlock);
+            builder.SetBlock(MapPosition(startX, startY, startZ, chestU, 2, FrontWallV), headerStair);
         }
 
         string wheatChestLabelItem = WheatMode == WheatHarvestMode.HopperMinecartWheat
             ? Minecraft.Items.Wheat
             : Minecraft.Items.Bread;
 
-        // 4 dedicated front double chests (planar, non-crossing layout):
-        // Beetroots (6..7), Carrots (9..10), Potatoes (12..13), Wheat/Bread (15..16)
+        // Seed barrels (3..4) and 5 dedicated front double chests (6..7, 9..10, 12..13, 15..16, 18..19)
+        PlaceSeedSorterSlice(builder, startX, startY, startZ, u: 3, Minecraft.Items.BeetrootSeeds, Direction.West, BeetrootSeedBarrelItems);
+        PlaceSeedSorterSlice(builder, startX, startY, startZ, u: 4, Minecraft.Items.WheatSeeds, Direction.East, WheatSeedBarrelItems);
         PlaceDoubleChest(builder, startX, startY, startZ, leftU: 6, rightU: 7, BeetrootChestItems, Minecraft.Items.Beetroot);
         PlaceDoubleChest(builder, startX, startY, startZ, leftU: 9, rightU: 10, CarrotChestItems, Minecraft.Items.Carrot);
         PlaceDoubleChest(builder, startX, startY, startZ, leftU: 12, rightU: 13, PotatoChestItems, Minecraft.Items.Potato);
         PlaceDoubleChest(builder, startX, startY, startZ, leftU: 15, rightU: 16, WheatChestItems, wheatChestLabelItem);
+        PlaceDoubleChest(builder, startX, startY, startZ, leftU: 18, rightU: 19, BoneMealChestItems, Minecraft.Items.BoneMeal);
 
-        // 1. NW Beetroots: (10,NorthWindowV) -> W -> (7,NorthWindowV) -> N -> chest (7,FrontWallV)
-        if (!UseBeetrootMinecart)
+        // Shared Composter at (19, 2, 2) draining directly via (19, 1, 2) into the Bone Meal chest (19, 1, 1)
+        SetHopper(builder, startX, startY, startZ, 19, 1, 2, Direction.North);
+        builder.SetBlock(MapPosition(startX, startY, startZ, 19, 2, 2), Minecraft.Blocks.Composter.WithLevel(0));
+        SetHopper(builder, startX, startY, startZ, 19, 3, 2, Direction.Down);
+
+        // Overflow lines at y = 3 when seed barrels & feed hoppers fill:
+        // - Beetroot seeds from (3, 3, 2) -> West -> (1, 3, 2) -> South -> (1, 3, 9) -> East -> (19, 3, 9) -> North -> (19, 3, 2)
+        //   (v = 9 stays >= 2 blocks clear of sorter dust at v = 7)
+        SetHopper(builder, startX, startY, startZ, 2, 3, 2, Direction.West);
+        for (int v = 2; v <= 8; v++)
         {
-            SetHopper(builder, startX, startY, startZ, 10, 1, NorthWindowV - 1, Direction.South);
+            SetHopper(builder, startX, startY, startZ, 1, 3, v, Direction.South);
         }
-        SetHopper(builder, startX, startY, startZ, 10, 1, NorthWindowV, Direction.West);
-        SetHopper(builder, startX, startY, startZ, 9, 1, NorthWindowV, Direction.West);
-        SetHopper(builder, startX, startY, startZ, 8, 1, NorthWindowV, Direction.West);
-        for (int v = NorthWindowV; v >= FrontWallV + 1; v--)
+        for (int u = 1; u <= 18; u++)
+        {
+            SetHopper(builder, startX, startY, startZ, u, 3, 9, Direction.East);
+        }
+        for (int v = 9; v >= 3; v--)
+        {
+            SetHopper(builder, startX, startY, startZ, 19, 3, v, Direction.North);
+        }
+
+        // - Wheat seeds from (4, 3, 2) -> East straight along v = 2 -> (19, 3, 2)
+        for (int u = 5; u <= 18; u++)
+        {
+            SetHopper(builder, startX, startY, startZ, u, 3, 2, Direction.East);
+        }
+
+        // 1. NW Beetroots: Stack 0 chute enters at y = 7 -> y = 6 passes over BeetrootSeeds filter (3, 5, 3) then drops at (7, 6..1, 4) -> chest (7, 1, 1)
+        if (UseBeetrootMinecart)
+        {
+            SetHopper(builder, startX, startY, startZ, 10, 7, NorthWindowV, Direction.Down);
+        }
+        else
+        {
+            SetHopper(builder, startX, startY, startZ, 10, 7, NorthWindowV - 1, Direction.Down);
+            SetHopper(builder, startX, startY, startZ, 10, 6, NorthWindowV - 1, Direction.South);
+        }
+        for (int u = 10; u >= 3; u--)
+        {
+            SetHopper(builder, startX, startY, startZ, u, 6, NorthWindowV, Direction.West);
+        }
+        for (int v = NorthWindowV; v >= 3; v--)
+        {
+            SetHopper(builder, startX, startY, startZ, 2, 6, v, Direction.North);
+        }
+        SetHopper(builder, startX, startY, startZ, 2, 6, 2, Direction.East);
+        SetHopper(builder, startX, startY, startZ, 3, 6, 2, Direction.South);
+        SetHopper(builder, startX, startY, startZ, 3, 6, 3, Direction.South);
+        for (int u = 3; u <= 6; u++)
+        {
+            SetHopper(builder, startX, startY, startZ, u, 6, 4, Direction.East);
+        }
+        for (int y = 6; y >= 2; y--)
+        {
+            SetHopper(builder, startX, startY, startZ, 7, y, 4, Direction.Down);
+        }
+        for (int v = 4; v >= FrontWallV + 1; v--)
         {
             SetHopper(builder, startX, startY, startZ, 7, 1, v, Direction.North);
         }
 
-        // 2. SW Carrots: (10,SouthWindowV-1) -> S -> (10,SouthWindowV) -> E -> (11,SouthWindowV) -> N -> (11,FrontWallV+1) -> W -> chest (10,FrontWallV)
+        // 2. SW Carrots: drops down (10, 7..2, 15) -> (10, 1, 16) -> (11, 1, 16..2) -> (10, 1, 2) -> chest (10, 1, 1)
+        for (int y = 7; y >= 2; y--)
+        {
+            SetHopper(builder, startX, startY, startZ, 10, y, SouthWindowV - 1, Direction.Down);
+        }
         SetHopper(builder, startX, startY, startZ, 10, 1, SouthWindowV - 1, Direction.South);
         SetHopper(builder, startX, startY, startZ, 10, 1, SouthWindowV, Direction.East);
         for (int v = SouthWindowV; v >= FrontWallV + 2; v--)
@@ -424,7 +514,11 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         SetHopper(builder, startX, startY, startZ, 11, 1, FrontWallV + 1, Direction.West);
         SetHopper(builder, startX, startY, startZ, 10, 1, FrontWallV + 1, Direction.North);
 
-        // 3. NE Potatoes: (12,NorthWindowV-1) -> S -> (12,NorthWindowV) -> E -> (13,NorthWindowV) -> N -> chest (13,FrontWallV)
+        // 3. NE Potatoes: drops down (12, 7..2, 5) -> (12, 1, 6) -> (13, 1, 6..2) -> chest (13, 1, 1)
+        for (int y = 7; y >= 2; y--)
+        {
+            SetHopper(builder, startX, startY, startZ, 12, y, NorthWindowV - 1, Direction.Down);
+        }
         SetHopper(builder, startX, startY, startZ, 12, 1, NorthWindowV - 1, Direction.South);
         SetHopper(builder, startX, startY, startZ, 12, 1, NorthWindowV, Direction.East);
         for (int v = NorthWindowV; v >= FrontWallV + 1; v--)
@@ -432,21 +526,125 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             SetHopper(builder, startX, startY, startZ, 13, 1, v, Direction.North);
         }
 
-        // 4. SE Wheat/Bread: (12,SouthWindowV) -> E -> (15,SouthWindowV) -> N -> chest (15,FrontWallV)
-        if (!UseWheatMinecart)
+        // 4. SE Wheat/Bread: Stack 0 chute enters at y = 7 -> y = 6 passes over WheatSeeds filter (4, 5, 3) then drops at (15, 6..1, 3) -> chest (15, 1, 1)
+        if (UseWheatMinecart)
         {
-            SetHopper(builder, startX, startY, startZ, 12, 1, SouthWindowV - 1, Direction.South);
+            SetHopper(builder, startX, startY, startZ, 12, 7, SouthWindowV, Direction.Down);
         }
-        SetHopper(builder, startX, startY, startZ, 12, 1, SouthWindowV, Direction.East);
-        SetHopper(builder, startX, startY, startZ, 13, 1, SouthWindowV, Direction.East);
-        SetHopper(builder, startX, startY, startZ, 14, 1, SouthWindowV, Direction.East);
-        for (int v = SouthWindowV; v >= FrontWallV + 1; v--)
+        else
+        {
+            SetHopper(builder, startX, startY, startZ, 12, 7, SouthWindowV - 1, Direction.Down);
+            SetHopper(builder, startX, startY, startZ, 12, 6, SouthWindowV - 1, Direction.South);
+        }
+        SetHopper(builder, startX, startY, startZ, 12, 6, SouthWindowV, Direction.East);
+        SetHopper(builder, startX, startY, startZ, 13, 6, SouthWindowV, Direction.East);
+        for (int v = SouthWindowV; v >= 3; v--)
+        {
+            SetHopper(builder, startX, startY, startZ, 14, 6, v, Direction.North);
+        }
+        for (int u = 14; u >= 5; u--)
+        {
+            SetHopper(builder, startX, startY, startZ, u, 6, 2, Direction.West);
+        }
+        SetHopper(builder, startX, startY, startZ, 4, 6, 2, Direction.South);
+        for (int u = 4; u <= 14; u++)
+        {
+            SetHopper(builder, startX, startY, startZ, u, 6, 3, Direction.East);
+        }
+        for (int y = 6; y >= 2; y--)
+        {
+            SetHopper(builder, startX, startY, startZ, 15, y, 3, Direction.Down);
+        }
+        for (int v = 3; v >= FrontWallV + 1; v--)
         {
             SetHopper(builder, startX, startY, startZ, 15, 1, v, Direction.North);
         }
     }
 
-    private void PlaceStack(SchematicBuilder builder, int startX, int startY, int startZ, int yBase, bool isBottomStack, bool isTopStack)
+    private void PlaceSeedSorterSlice(
+        SchematicBuilder builder,
+        int startX,
+        int startY,
+        int startZ,
+        int u,
+        string seedItemId,
+        Direction overflowDirection,
+        IReadOnlyList<ItemStack>? barrelItems)
+    {
+        // Front barrel at (u, 1, 1) + 2-hopper vertical feed (u, 2, 2) -> (u, 1, 2) -> barrel
+        var barrelPos = MapPosition(startX, startY, startZ, u, 1, FrontWallV);
+        builder.SetBlock(barrelPos, Minecraft.Blocks.Barrel.WithFacing(Facing).WithOpen(false));
+        ItemStack[] clonedBarrelItems = barrelItems is { Count: > 0 } ? barrelItems.Select(item => item.Clone()).ToArray() : [];
+        builder.SetContainer(Minecraft.Blocks.Barrel, Minecraft.BlockEntities.Barrel, barrelPos, clonedBarrelItems);
+
+        if (IncludeItemFrames)
+        {
+            PlaceChestItemFrame(builder, startX, startY, startZ, u, seedItemId);
+        }
+
+        SetHopper(builder, startX, startY, startZ, u, 1, 2, Direction.North);
+        SetHopper(builder, startX, startY, startZ, u, 2, 2, Direction.Down);
+
+        // Overflow splitter at (u, 3, 2): while (u, 2, 2) below has room it pulls all seeds down; once full, redirects sideways
+        SetHopper(builder, startX, startY, startZ, u, 3, 2, overflowDirection);
+        SetHopper(builder, startX, startY, startZ, u, 4, 2, Direction.Down);
+
+        // ImpulseSV 1-wide overflow-safe sorter (y = 2..5, v = 3..7):
+        // Comparator at (u, 5, 4) reads Filter F at (u, 5, 3) [41 seeds + 4 named blockers] -> Dust(5,5), Dust(5,6), Dust(4,7)
+        // -> Repeater(3,6) -> Solid(3,5) -> WallTorch(3,4) -> strongly powers Solid(4,4) -> locks Extract E(4,3)
+        var filterInventory = new ItemStack[5];
+        filterInventory[0] = new ItemStack(seedItemId, SeedFilterCount, slot: 0);
+        for (byte slot = 1; slot <= 4; slot++)
+        {
+            filterInventory[slot] = new ItemStack(Minecraft.Items.Stick, 1, slot: slot).WithDisplayName("Filter");
+        }
+
+        SetHopper(builder, startX, startY, startZ, u, 5, 3, Direction.South, enabled: true, filterInventory);
+        CircuitLayout.SetComparator(
+            builder,
+            MapPosition(startX, startY, startZ, u, 5, 4),
+            Direction.South.Rotate(FacingRotation),
+            subtractMode: false,
+            powered: true);
+
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 4, 4), FloorBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 4, 5), FloorBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 4, 6), FloorBlock);
+
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 5, 5), CreateDustWire(north: "side", south: "side", power: 2));
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 5, 6), CreateDustWire(north: "side", south: "side", power: 1));
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 4, 7), CreateDustWire(north: "up", south: "none", power: 0));
+
+        SetHopper(builder, startX, startY, startZ, u, 4, 3, Direction.North, enabled: false);
+
+        builder.SetBlock(
+            MapPosition(startX, startY, startZ, u, 3, 4),
+            Minecraft.Blocks.RedstoneWallTorch.WithFacing(Direction.North.Rotate(FacingRotation)).WithLit(true));
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 3, 5), FloorBlock);
+        CircuitLayout.SetRepeater(
+            builder,
+            MapPosition(startX, startY, startZ, u, 3, 6),
+            Direction.North.Rotate(FacingRotation),
+            delay: 1,
+            locked: false,
+            powered: false);
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 3, 7), FloorBlock);
+
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 2, 5), FloorBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 2, 6), FloorBlock);
+        builder.SetBlock(MapPosition(startX, startY, startZ, u, 2, 7), FloorBlock);
+    }
+
+    private BlockState CreateDustWire(string north, string south, int power) =>
+        Minecraft.Blocks.RedstoneWire
+            .WithProperty("north", north)
+            .WithProperty("east", "none")
+            .WithProperty("south", south)
+            .WithProperty("west", "none")
+            .WithPower(power)
+            .Rotate(FacingRotation);
+
+    private void PlaceStack(SchematicBuilder builder, int startX, int startY, int startZ, int yBase, bool isTopStack)
     {
         bool useUnderRailLayer = UseBeetrootMinecart || UseWheatMinecart;
         int ySupport = yBase;
@@ -456,7 +654,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         int yHead = ySoil + 2;
 
         // 1. Sub-floor / ceiling of previous stack (plus rail floor if beetroot or wheat uses a HopperMinecart collector)
-        PlaceSupportLayer(builder, startX, startY, startZ, ySupport, isBottomStack, placeMinecartChutes: useUnderRailLayer);
+        PlaceSupportLayer(builder, startX, startY, startZ, ySupport, placeMinecartChutes: useUnderRailLayer);
         if (useUnderRailLayer)
         {
             PlaceUnderFarmlandRailLayer(builder, startX, startY, startZ, ySupport, yRail);
@@ -496,7 +694,6 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         int startY,
         int startZ,
         int ySupport,
-        bool isBottomStack,
         bool placeMinecartChutes)
     {
         for (int v = FrontWallV; v <= BackWallV; v++)
@@ -510,23 +707,6 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         }
 
         PlacePlotCeilingLights(builder, startX, startY, startZ, ySupport);
-
-        // Upside-down stairs (half=top) directly above the 4 front double chests on Stack 0
-        // so the empty cutout sits directly above each chest while keeping the top flush with y = 3
-        if (isBottomStack)
-        {
-            var headerStair = ChestHeaderStairsBlock
-                .WithFacing(Direction.South)
-                .WithHalf(BlockHalf.Top)
-                .WithStairsShape(StairsShape.Straight)
-                .WithWaterlogged(false)
-                .Rotate(FacingRotation);
-
-            foreach (int chestU in ChestFrontUs)
-            {
-                builder.SetBlock(MapPosition(startX, startY, startZ, chestU, ySupport, FrontWallV), headerStair);
-            }
-        }
 
         // Vertical hopper chutes for hungry-villager wall shafts (v = windowV - 1) and minecart collector chutes (v = windowV)
         PlaceSpineVerticalChutes(builder, startX, startY, startZ, ySupport, placeMinecartChutes);
@@ -1074,11 +1254,21 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         builder.AddItemFrame(x, frontCell.Y + 0.5, z, Facing, new ItemStack(itemId));
     }
 
-    private void SetHopper(SchematicBuilder builder, int startX, int startY, int startZ, int u, int y, int v, Direction canonicalFacing)
+    private void SetHopper(
+        SchematicBuilder builder,
+        int startX,
+        int startY,
+        int startZ,
+        int u,
+        int y,
+        int v,
+        Direction canonicalFacing,
+        bool enabled = true,
+        params ItemStack[] items)
     {
         var pos = MapPosition(startX, startY, startZ, u, y, v);
         var rotatedFacing = canonicalFacing.Rotate(FacingRotation);
-        CircuitLayout.SetHopper(builder, pos, rotatedFacing);
+        CircuitLayout.SetHopper(builder, pos, rotatedFacing, enabled, items);
     }
 
     private static Entity CreateFarmerVillager(string? fillSeedItemId)
@@ -1188,13 +1378,16 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             ArgumentException.ThrowIfNullOrWhiteSpace(RoofBlock);
         }
 
-        ValidateDoubleChestItems(BeetrootChestItems, nameof(BeetrootChestItems));
-        ValidateDoubleChestItems(CarrotChestItems, nameof(CarrotChestItems));
-        ValidateDoubleChestItems(WheatChestItems, nameof(WheatChestItems));
-        ValidateDoubleChestItems(PotatoChestItems, nameof(PotatoChestItems));
+        ValidateContainerItems(BeetrootChestItems, maxSlot: 53, nameof(BeetrootChestItems), "Double chest item slot must be between 0 and 53.");
+        ValidateContainerItems(CarrotChestItems, maxSlot: 53, nameof(CarrotChestItems), "Double chest item slot must be between 0 and 53.");
+        ValidateContainerItems(WheatChestItems, maxSlot: 53, nameof(WheatChestItems), "Double chest item slot must be between 0 and 53.");
+        ValidateContainerItems(PotatoChestItems, maxSlot: 53, nameof(PotatoChestItems), "Double chest item slot must be between 0 and 53.");
+        ValidateContainerItems(BoneMealChestItems, maxSlot: 53, nameof(BoneMealChestItems), "Double chest item slot must be between 0 and 53.");
+        ValidateContainerItems(BeetrootSeedBarrelItems, maxSlot: 26, nameof(BeetrootSeedBarrelItems), "Barrel item slot must be between 0 and 26.");
+        ValidateContainerItems(WheatSeedBarrelItems, maxSlot: 26, nameof(WheatSeedBarrelItems), "Barrel item slot must be between 0 and 26.");
     }
 
-    private static void ValidateDoubleChestItems(IReadOnlyList<ItemStack>? items, string paramName)
+    private static void ValidateContainerItems(IReadOnlyList<ItemStack>? items, byte maxSlot, string paramName, string slotMessage)
     {
         if (items == null)
         {
@@ -1205,14 +1398,14 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         {
             ArgumentNullException.ThrowIfNull(item, paramName);
 
-            if (item.Slot >= 54)
+            if (item.Slot > maxSlot)
             {
-                throw new ArgumentOutOfRangeException(paramName, item.Slot, "Double chest item slot must be between 0 and 53.");
+                throw new ArgumentOutOfRangeException(paramName, item.Slot, slotMessage);
             }
 
             if (item.Count is < 1 or > 64)
             {
-                throw new ArgumentOutOfRangeException(paramName, item.Count, "Double chest item count must be between 1 and 64.");
+                throw new ArgumentOutOfRangeException(paramName, item.Count, "Container item count must be between 1 and 64.");
             }
         }
     }
