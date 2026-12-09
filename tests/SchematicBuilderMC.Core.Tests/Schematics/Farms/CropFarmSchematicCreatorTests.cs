@@ -95,7 +95,8 @@ public sealed class CropFarmSchematicCreatorTests
                         Assert.Equal("7", block.GetProperty("moisture"));
                     }
                     else if (block.Identifier == Minecraft.Blocks.Composter) composterCount++;
-                    else if (block.Identifier == Minecraft.Blocks.Water) waterCount++;
+                    else if (block.Identifier == Minecraft.Blocks.Water ||
+                             (block.Identifier == Minecraft.Blocks.SmoothStoneSlab && block.GetProperty("waterlogged") == "true")) waterCount++;
                 }
             }
         }
@@ -171,6 +172,18 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal("down", schematic[10, 5, 6].GetProperty("facing"));
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[9, 2, 6].Identifier);
         Assert.Equal("east", schematic[9, 2, 6].GetProperty("facing"));
+        Assert.Equal(Minecraft.Blocks.SmoothStoneSlab, schematic[5, 4, 6].Identifier);
+        Assert.Equal("bottom", schematic[5, 4, 6].GetProperty("type"));
+        Assert.Equal("true", schematic[5, 4, 6].GetProperty("waterlogged"));
+        Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[5, 3, 6].Identifier);
+        Assert.Equal(Minecraft.Blocks.SmoothStoneSlab, schematic[17, 4, 16].Identifier);
+        Assert.Equal("bottom", schematic[17, 4, 16].GetProperty("type"));
+        Assert.Equal("true", schematic[17, 4, 16].GetProperty("waterlogged"));
+        Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[17, 3, 16].Identifier);
+        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[7, 2, 2].Identifier);
+        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[15, 2, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[5, 2, 2].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[17, 2, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[9, 3, 2].Identifier);
         Assert.Equal(Minecraft.Blocks.Rail, schematic[1, 3, 2].Identifier);
         Assert.Equal("south_east", schematic[1, 3, 2].GetProperty("shape"));
@@ -354,8 +367,11 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 2, 16].Identifier);
         Assert.Equal("down", schematic[12, 2, 16].GetProperty("facing"));
 
-        // Redstone block at (15, 2, 12) stays clear of unloading hopper at (13, 2, 12)
-        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[15, 2, 12].Identifier);
+        // Redstone block at (17, 2, 12) powers row 0 (x = 13..17) while staying clear of all hoppers including y = 1
+        Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[15, 2, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[17, 2, 12].Identifier);
+        Assert.Equal(Minecraft.Blocks.SmoothStoneSlab, schematic[17, 4, 16].Identifier);
+        Assert.Equal("true", schematic[17, 4, 16].GetProperty("waterlogged"));
         Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[13, 3, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.Rail, schematic[21, 3, 12].Identifier);
         Assert.Equal("south_west", schematic[21, 3, 12].GetProperty("shape"));

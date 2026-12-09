@@ -598,13 +598,8 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
         }
         SetHopper(builder, startX, startY, startZ, unloadU, yCeilingBelow, windowV, stepToChute);
 
-        // Redstone blocks in yCeilingBelow powering PoweredRails while staying >= 2 blocks clear of unloading hoppers and lights
-        int row0RedstoneU = unloadOnWestEdge ? unloadU + 2 : unloadU - 2;
-        int lastRowRedstoneU = unloadOnWestEdge ? plotEndU - 1 : plotStartU + 1;
+        // Redstone blocks along midRedstoneU (offset = 4) power every powered_rail within <= 4 blocks while staying >= 2 blocks clear of all hoppers and lights
         int midRedstoneU = unloadOnWestEdge ? plotStartU + 4 : plotEndU - 4;
-
-        builder.SetBlock(MapPosition(startX, startY, startZ, row0RedstoneU, yCeilingBelow, plotStartV), Minecraft.Blocks.RedstoneBlock);
-        builder.SetBlock(MapPosition(startX, startY, startZ, lastRowRedstoneU, yCeilingBelow, plotEndV), Minecraft.Blocks.RedstoneBlock);
         for (int v = plotStartV; v <= plotEndV; v++)
         {
             builder.SetBlock(MapPosition(startX, startY, startZ, midRedstoneU, yCeilingBelow, v), Minecraft.Blocks.RedstoneBlock);
@@ -659,11 +654,14 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
     private static BlockState GetSerpentineRailState(int offsetFromUnload, int row, bool unloadOnWestEdge)
     {
         bool movingAwayFromUnload = row % 2 == 0;
-        if ((row == 0 && offsetFromUnload <= 2) ||
-            (row == PlotSize - 1 && offsetFromUnload >= PlotSize - 2) ||
+        if ((row == 0 && offsetFromUnload <= 4) ||
+            (row == PlotSize - 1 && offsetFromUnload >= 4) ||
             offsetFromUnload == 4)
         {
-            return Minecraft.Blocks.PoweredRail.WithProperty("shape", "east_west").WithPowered(true);
+            return Minecraft.Blocks.PoweredRail
+                .WithProperty("shape", "east_west")
+                .WithPowered(true)
+                .WithWaterlogged(false);
         }
 
         string shape = "east_west";
@@ -688,7 +686,9 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
             };
         }
 
-        return Minecraft.Blocks.Rail.WithProperty("shape", shape);
+        return Minecraft.Blocks.Rail
+            .WithProperty("shape", shape)
+            .WithWaterlogged(false);
     }
 
     private void PlaceSoilFraming(SchematicBuilder builder, int startX, int startY, int startZ, int ySoil)
@@ -959,8 +959,13 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
     {
         int centerU = plotStartU + (PlotSize / 2);
         int centerV = plotStartV + (PlotSize / 2);
+        bool hasUnderRail = (crop == CropType.Beetroots && UseBeetrootMinecart) ||
+                            (crop == CropType.Wheat && UseWheatMinecart);
         var farmlandState = Minecraft.Blocks.Farmland.WithProperty("moisture", "7");
-        var waterSource = Minecraft.Blocks.Water.WithLevel(0);
+        // Waterlogged bottom-half slab seals its bottom face so water cannot leak onto under-farmland rails while still hydrating the 9x9 plot
+        var waterSource = hasUnderRail
+            ? Minecraft.Blocks.SmoothStoneSlab.WithProperty("type", "bottom").WithWaterlogged(true)
+            : Minecraft.Blocks.Water.WithLevel(0);
         var cropState = GetCropBlockState(crop);
 
         for (int dv = 0; dv < PlotSize; dv++)
