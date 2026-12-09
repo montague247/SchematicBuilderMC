@@ -198,6 +198,8 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Rail, schematic[21, 3, 12].Identifier);
         Assert.Equal("south_west", schematic[21, 3, 12].GetProperty("shape"));
 
+        AssertUnderFarmlandTrackAndUnlockedHoppers(schematic, (1, 2), (13, 12));
+
         // All 4 crop collection points (NW 10,6; NE 12,6; SW 10,16; SE 12,16) drain through y=1 hoppers into the 4 chests
         foreach ((int dropX, int dropZ) in new[] { (10, 6), (12, 6), (10, 16), (12, 16) })
         {
@@ -367,7 +369,7 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 2, 16].Identifier);
         Assert.Equal("down", schematic[12, 2, 16].GetProperty("facing"));
 
-        // Redstone block at (17, 2, 12) powers row 0 (x = 13..17) while staying clear of all hoppers including y = 1
+        // Redstone block at (17, 2, 12) powers row 0 (x = 13..20) while staying clear of all hoppers including y = 1
         Assert.Equal(Minecraft.Blocks.SmoothStone, schematic[15, 2, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.RedstoneBlock, schematic[17, 2, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.SmoothStoneSlab, schematic[17, 4, 16].Identifier);
@@ -375,6 +377,8 @@ public sealed class CropFarmSchematicCreatorTests
         Assert.Equal(Minecraft.Blocks.PoweredRail, schematic[13, 3, 12].Identifier);
         Assert.Equal(Minecraft.Blocks.Rail, schematic[21, 3, 12].Identifier);
         Assert.Equal("south_west", schematic[21, 3, 12].GetProperty("shape"));
+
+        AssertUnderFarmlandTrackAndUnlockedHoppers(schematic, (13, 12));
 
         // SE minecart chute uses vertical Hopper chute while SW carrots window uses Hopper + open/closed BambooTrapdoor pair
         Assert.Equal(Minecraft.Blocks.Hopper, schematic[12, 5, 16].Identifier);
@@ -605,5 +609,62 @@ public sealed class CropFarmSchematicCreatorTests
         var defaultSchematic = new CropFarmSchematicCreator().Build();
         string spongePath = Path.Combine(SchematicCreatorTests.TestOutputDirectory, $"{defaultSchematic.Metadata.Name}.schem");
         SchematicFile.Write(defaultSchematic, spongePath, SchematicFormat.SpongeV2);
+    }
+
+    private static void AssertUnderFarmlandTrackAndUnlockedHoppers(Schematic schematic, params (int MinX, int MinZ)[] plotOrigins)
+    {
+        // Every straight segment on each 9x9 under-farmland track uses PoweredRail (65 powered + 16 curved corner Rail = 81)
+        foreach ((int minX, int minZ) in plotOrigins)
+        {
+            int poweredCount = 0;
+            int curvedCount = 0;
+            for (int z = minZ; z < minZ + 9; z++)
+            {
+                for (int x = minX; x < minX + 9; x++)
+                {
+                    var rail = schematic[x, 3, z];
+                    Assert.Equal("false", rail.GetProperty("waterlogged"));
+                    if (rail.Identifier == Minecraft.Blocks.PoweredRail)
+                    {
+                        Assert.Equal("true", rail.GetProperty("powered"));
+                        poweredCount++;
+                    }
+                    else
+                    {
+                        Assert.Equal(Minecraft.Blocks.Rail, rail.Identifier);
+                        curvedCount++;
+                    }
+                }
+            }
+
+            Assert.Equal(65, poweredCount);
+            Assert.Equal(16, curvedCount);
+        }
+
+        // No RedstoneBlock may be orthogonally adjacent to any Hopper (which would lock item collection)
+        for (int y = 0; y < schematic.Height; y++)
+        {
+            for (int z = 0; z < schematic.Length; z++)
+            {
+                for (int x = 0; x < schematic.Width; x++)
+                {
+                    if (schematic[x, y, z].Identifier != Minecraft.Blocks.Hopper)
+                    {
+                        continue;
+                    }
+
+                    foreach ((int dx, int dy, int dz) in new[] { (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1) })
+                    {
+                        int nx = x + dx;
+                        int ny = y + dy;
+                        int nz = z + dz;
+                        if (nx >= 0 && nx < schematic.Width && ny >= 0 && ny < schematic.Height && nz >= 0 && nz < schematic.Length)
+                        {
+                            Assert.NotEqual(Minecraft.Blocks.RedstoneBlock, schematic[nx, ny, nz].Identifier);
+                        }
+                    }
+                }
+            }
+        }
     }
 }

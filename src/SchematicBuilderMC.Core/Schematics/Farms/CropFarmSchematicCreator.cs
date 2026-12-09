@@ -654,9 +654,10 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
     private static BlockState GetSerpentineRailState(int offsetFromUnload, int row, bool unloadOnWestEdge)
     {
         bool movingAwayFromUnload = row % 2 == 0;
-        if ((row == 0 && offsetFromUnload <= 4) ||
-            (row == PlotSize - 1 && offsetFromUnload >= 4) ||
-            offsetFromUnload == 4)
+        bool isTurnaroundCorner =
+            (offsetFromUnload == PlotSize - 1 && row < PlotSize - 1) ||
+            (offsetFromUnload == 0 && row > 0);
+        if (!isTurnaroundCorner)
         {
             return Minecraft.Blocks.PoweredRail
                 .WithProperty("shape", "east_west")
