@@ -37,6 +37,12 @@ namespace SchematicBuilderMC.Schematics.Farms;
 /// collectors paired with 8-slot seed-filled farmers harvest raw beetroots and wheat reliably. Both can still be
 /// switched back to hungry-villager mode if desired.
 /// </para>
+/// <para>
+/// Runtime prerequisites for peak farmer effectiveness: paste schematics with entities (<c>//paste -e</c>),
+/// enable <c>/gamerule mobGriefing true</c>, keep simulation chunks loaded during daytime work ticks
+/// (<c>02000-09000</c>), avoid nearby unclaimed composters or reachable villagers outside the enclosure,
+/// keep all 8 slots of seed-harvesting farmers full of matching seeds, and keep <see cref="IncludeLightningRod"/> enabled.
+/// </para>
 /// </remarks>
 public sealed class CropFarmSchematicCreator : SchematicCreator
 {

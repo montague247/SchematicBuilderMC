@@ -309,6 +309,18 @@ var waterChannel = new WaterChannelSchematicCreator
 }.Build();
 ```
 
+### 10b. Stacked 4-Crop Farm & Farmer Prerequisites
+
+`CropFarmSchematicCreator` builds a configurable multi-stack farm (default: 3 stacks, `23×29×22`) harvesting beetroots, carrots, potatoes, and wheat with sorted seed barrels (`beetroot_seeds`, `wheat_seeds`), overflow composting into a `bone_meal` chest, and item frames across all barrels and chests.
+
+For farmers to operate at peak effectiveness in-game:
+- **Paste with entities (`//paste -e`)** so farmers, central `nitwit` hungry villagers, `hopper_minecart`s, and `item_frame`s spawn.
+- **Enable `/gamerule mobGriefing true`** so farmers can harvest, replant, and throw surplus crops.
+- **Preserve villager inventories**: keep beetroot/wheat farmers' 8 slots full of seeds (so raw crops stay on farmland for minecarts) and keep carrot/potato farmers + central `nitwit`s unobstructed through the warm-up cycle (`InitialCropAge = 7` reaches steady-state sharing fastest).
+- **Keep chunks loaded during daytime work ticks** (`02000–09000` ticks) and keep `IncludeLightningRod = true` (default) so lightning cannot turn villagers into witches.
+
+See [docs/crop-farm.md](docs/crop-farm.md) for the full list of farmer and farm prerequisites.
+
 ### 11. Configurable Redstone Circuits
 
 Build transmission, logic, pulse, clock, memory, and miscellaneous Redstone circuits from the Minecraft Wiki as configurable `SchematicCreator` components or via fluent `SchematicBuilder` extensions:
