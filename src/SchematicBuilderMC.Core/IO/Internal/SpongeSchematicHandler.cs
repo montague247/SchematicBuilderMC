@@ -299,7 +299,11 @@ internal static class SpongeSchematicHandler
             root.Add(metaCompound);
         }
 
-        return new NbtFile(root);
+        var outputRoot = version >= 3
+            ? new NbtCompound(string.Empty) { root }
+            : root;
+
+        return new NbtFile(outputRoot);
     }
 
     private static NbtCompound FindSchematicCompound(NbtCompound root)

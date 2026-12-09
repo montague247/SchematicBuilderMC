@@ -134,6 +134,9 @@ public class SchematicRotationTests
         Assert.Equal(1.5, rotFrame.Y, precision: 5);
         Assert.Equal(1.5, rotFrame.Z, precision: 5);
         Assert.Equal(Direction.East, rotFrame.GetItemFrameData().Facing);
+        Assert.Equal(4, rotFrame.Data["TileX"]?.IntValue);
+        Assert.Equal(1, rotFrame.Data["TileY"]?.IntValue);
+        Assert.Equal(1, rotFrame.Data["TileZ"]?.IntValue);
 
         var rotStand = localRot90.Entities[1];
         Assert.Equal(3.5, rotStand.X, precision: 5);

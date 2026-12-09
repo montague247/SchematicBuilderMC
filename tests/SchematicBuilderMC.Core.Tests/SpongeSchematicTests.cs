@@ -153,7 +153,9 @@ public class SpongeSchematicTests
         byte[] v3Bytes = SchematicFile.WriteToBytes(schematic, SchematicFormat.SpongeV3);
         var v3File = new NbtFile();
         v3File.LoadFromBuffer(v3Bytes, 0, v3Bytes.Length, NbtCompression.AutoDetect);
-        var v3Root = v3File.RootTag["Schematic"] as NbtCompound ?? v3File.RootTag;
+        Assert.Equal(string.Empty, v3File.RootTag.Name);
+        var v3Root = Assert.IsType<NbtCompound>(v3File.RootTag["Schematic"]);
+        Assert.Equal(3, v3Root["Version"]?.IntValue);
         var v3Entities = Assert.IsType<NbtList>(v3Root["Entities"]);
         var v3Entity = Assert.IsType<NbtCompound>(v3Entities[0]);
         var v3Data = Assert.IsType<NbtCompound>(v3Entity["Data"]);

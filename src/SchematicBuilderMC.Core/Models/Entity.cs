@@ -289,6 +289,9 @@ public sealed class Entity
     {
         string id = isGlow ? "minecraft:glow_item_frame" : "minecraft:item_frame";
         var entity = new Entity(id, x, y, z);
+        entity.Data["TileX"] = new NbtInt("TileX", (int)Math.Floor(x));
+        entity.Data["TileY"] = new NbtInt("TileY", (int)Math.Floor(y));
+        entity.Data["TileZ"] = new NbtInt("TileZ", (int)Math.Floor(z));
         entity.Data["Facing"] = new NbtByte("Facing", FacingByteFromDirection(facing));
 
         if (item != null)

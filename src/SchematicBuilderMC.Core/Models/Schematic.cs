@@ -3689,6 +3689,21 @@ public sealed class Schematic
                 entClone.Data.Remove("facing");
             }
 
+            if (entClone.IsItemFrame || entClone.Data.Contains("TileX"))
+            {
+                int tileX = (int)Math.Floor(entClone.X);
+                int tileY = (int)Math.Floor(entClone.Y);
+                int tileZ = (int)Math.Floor(entClone.Z);
+                entClone.Data["TileX"] = new fNbt.NbtInt("TileX", tileX);
+                entClone.Data["TileY"] = new fNbt.NbtInt("TileY", tileY);
+                entClone.Data["TileZ"] = new fNbt.NbtInt("TileZ", tileZ);
+
+                if (entClone.Data.Contains("block_pos"))
+                {
+                    entClone.Data["block_pos"] = new fNbt.NbtIntArray("block_pos", [tileX, tileY, tileZ]);
+                }
+            }
+
             if (entClone.Data["Motion"] is fNbt.NbtList motionList && motionList.Count >= 3)
             {
                 var (mx, my, mz) = entClone.GetMotion();

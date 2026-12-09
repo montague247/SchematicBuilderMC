@@ -1095,7 +1095,7 @@ public sealed class CropFarmSchematicCreator : SchematicCreator
                 inventory.Add(new NbtCompound
                 {
                     new NbtString("id", fillSeedItemId),
-                    new NbtInt("count", 64)
+                    new NbtByte("Count", 64)
                 });
             }
             villager.Data["Inventory"] = inventory;

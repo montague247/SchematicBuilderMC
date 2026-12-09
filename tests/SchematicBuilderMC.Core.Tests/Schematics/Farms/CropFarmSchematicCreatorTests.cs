@@ -59,6 +59,9 @@ public sealed class CropFarmSchematicCreatorTests
             Assert.Equal(Direction.North, frame.GetItemFrameData().Facing);
             Assert.Equal(1.5, frame.Y, precision: 5);
             Assert.Equal(0.96875, frame.Z, precision: 5);
+            Assert.Equal((int)Math.Floor(frame.X), frame.Data["TileX"]?.IntValue);
+            Assert.Equal(1, frame.Data["TileY"]?.IntValue);
+            Assert.Equal(0, frame.Data["TileZ"]?.IntValue);
         });
 
         // Verify isolated hopper feeds into each of the 4 double chests
@@ -207,13 +210,13 @@ public sealed class CropFarmSchematicCreatorTests
             Assert.Equal(Minecraft.Blocks.Chest, schematic[cx, 1, cz].Identifier);
         }
 
-        // Beetroot and Wheat farmers have all 8 slots filled with their seeds so raw drops stay on farmland for the HopperMinecarts
+        // Beetroot and Wheat farmers have all 8 slots filled with their seeds (Count byte for DataVersion 3465) so raw drops stay on farmland for the HopperMinecarts
         var seedFilledBeetrootFarmers = villagers.Count(v =>
             v.Data["Inventory"] is NbtList inv && inv.Count == 8 &&
-            inv.All(tag => tag is NbtCompound c && c["id"]?.StringValue == Minecraft.Items.BeetrootSeeds && c["count"]?.IntValue == 64));
+            inv.All(tag => tag is NbtCompound c && c["id"]?.StringValue == Minecraft.Items.BeetrootSeeds && c["Count"] is NbtByte { Value: 64 }));
         var seedFilledWheatFarmers = villagers.Count(v =>
             v.Data["Inventory"] is NbtList inv && inv.Count == 8 &&
-            inv.All(tag => tag is NbtCompound c && c["id"]?.StringValue == Minecraft.Items.WheatSeeds && c["count"]?.IntValue == 64));
+            inv.All(tag => tag is NbtCompound c && c["id"]?.StringValue == Minecraft.Items.WheatSeeds && c["Count"] is NbtByte { Value: 64 }));
         Assert.Equal(3, seedFilledBeetrootFarmers);
         Assert.Equal(3, seedFilledWheatFarmers);
 
@@ -390,7 +393,7 @@ public sealed class CropFarmSchematicCreatorTests
             {
                 var item = Assert.IsType<NbtCompound>(tag);
                 Assert.Equal(Minecraft.Items.WheatSeeds, item["id"]?.StringValue);
-                Assert.Equal(64, item["count"]?.IntValue);
+                Assert.Equal((byte)64, Assert.IsType<NbtByte>(item["Count"]).Value);
             }
         }
     }
@@ -439,7 +442,13 @@ public sealed class CropFarmSchematicCreatorTests
 
         var frames = schematic.Entities.Where(e => e.IsItemFrame).ToList();
         Assert.Equal(4, frames.Count);
-        Assert.All(frames, frame => Assert.Equal(facing, frame.GetItemFrameData().Facing));
+        Assert.All(frames, frame =>
+        {
+            Assert.Equal(facing, frame.GetItemFrameData().Facing);
+            Assert.Equal((int)Math.Floor(frame.X), frame.Data["TileX"]?.IntValue);
+            Assert.Equal((int)Math.Floor(frame.Y), frame.Data["TileY"]?.IntValue);
+            Assert.Equal((int)Math.Floor(frame.Z), frame.Data["TileZ"]?.IntValue);
+        });
 
         // Every entity stays strictly within the schematic bounding box
         Assert.All(schematic.Entities, entity =>
